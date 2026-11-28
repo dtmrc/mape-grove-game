@@ -14,6 +14,7 @@ import { makeYardCats, KEY as YARDCATS_KEY } from './yardcats.js';
 import { makeCatShow, KEY as CATSHOW_KEY } from './catshow.js'; // cat show on the town green
 import { makeRadio } from './radio.js'; // radio
 import { makeDash } from './dash.js'; // dash: speedometer + radio buttons
+import { makeTouchDrive } from './touchdrive.js'; // touch driving layout
 import { makeFirestarter } from './firestarter.js';
 import { setText, setHTML, setStyle, setClass, setData } from './dom.js'; // P10: write-on-change HUD
 import { makeFishing } from './fishing.js';
@@ -1021,6 +1022,7 @@ function updatePlayer(dt) {
   if (down('a', 'arrowleft')) mx += 1;
   if (down('d', 'arrowright')) mx -= 1;
   if (touch.active) { mx = -touch.x; mz = -touch.y; }
+  if (touchDrive.held()) { mx = touchDrive.steer; mz = touchDrive.thr; } // touchdrive.js: pedals + steering on phones
   const near = nearestCar();
   if (P.car) {
     const c = P.car;
@@ -1674,6 +1676,7 @@ function frame(now) {
   sky.mesh.position.copy(camera.position);
   radio.update(dt); // radio
   dash.update(); // dash
+  touchDrive.update(); // touchdrive.js
   post.comp.uniforms.hurt.value = Math.max(0, post.comp.uniforms.hurt.value - dt * 1.5);
   BRK.update(dt); // breakables: before the terrain lift (moving debris would be reset by afterRender otherwise)
   TER.indoors(INT.inside);   // indoors nothing outside is drawn (camera layer 1), so nothing needs lifting onto the terrain
@@ -1734,6 +1737,7 @@ const meows = makeMeows({ P, G });
 const yardcats = makeYardCats({ scene, G, P, places, collide, fishing, say, toast, banner, Sfx, addCash, addHeat, hurt, puff, light: catLight, mission: () => mission, inside: () => INT.inside, px, pz });
 const radio = makeRadio({ P, G, hit, down, isTouch }); // radio: car stations + police scanner (src/js/radio.js)
 const dash = makeDash({ P, radio }); // dash: speedometer + radio on/off, volume, station (src/js/dash.js)
+const touchDrive = makeTouchDrive({ P, keys, pressed, touch, isTouch }); // touch driving layout (src/js/touchdrive.js)
 // cave: the Hollow Deep easter egg (src/js/cave.js)
 const cave = makeCave({ scene, G, P, cat, T, toast, say, Sfx, isTouch, pool, hemi, post, addCash, camera, down });
 // hens: The Missing Hens, part A of the Ghost of John quest (src/js/hens.js)

@@ -9,7 +9,7 @@ import { listRows, openHotkeys } from './hotkeys.js';
 export const SETTINGS_KEY = 'maple-grove-offleash-settings';
 export function loadSettings() { try { return JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null') || {}; } catch (e) { return {}; } }
 
-const TOUCH_HELP = [['Stick', 'move, or drive (push to the edge: sprint)'], ['Drag the screen', 'look around'], ['JUMP / HORN', 'jump (tap again in the air), honk'], ['PAW / BRAKE', 'paw swipe, handbrake'], ['USE', 'talk, get in or out'], ['BAG', 'fishing bag'], ['PAUSE / MAP', 'pause menu, town map']];
+const TOUCH_HELP = [['Stick', 'move (push to the edge: sprint)'], ['In a car', 'slide on STEER, GAS / BRAKE pedals, DRIFT handbrake'], ['Drag the screen', 'look around'], ['JUMP', 'jump (tap again in the air)'], ['PAW', 'paw swipe'], ['USE', 'talk, get in or out'], ['BAG', 'fishing bag'], ['PAUSE / MAP', 'pause menu, town map']];
 const PAD_HELP = [['Left stick', 'move, or drive'], ['Right stick', 'look'], ['A / Cross', 'jump, handbrake'], ['X / Square', 'paw swipe'], ['Y / Triangle', 'talk, get in or out'], ['B / Circle', 'sprint, or handbrake in a car'], ['RB / LB', 'horn, holster'], ['Start / Back', 'pause, town map'], ['D-pad', 'menus']];
 // district label spots (world metres); each is checked against districtAt at startup so a moved border just drops the label
 const DISTRICT_LABELS = [['Hollow Woods', -130, 40], ["Nana's Place", -98, 28], ['Chapel Hill', -85, -24], ['Maple Grove Estates', -80, -85], ['Lake Juniper', -18, 95], ['Maple Grove High', 100, -60], ['Old Mill Farm', 16, -90], ['Pine Hollow', 95, 70], ['Downtown Maple Grove', 0, 0]];
@@ -17,7 +17,7 @@ const LEGEND = [['#fff', 'You'], ['#5fd0ff', 'RV (save)'], ['#ffd23f', 'Job'], [
 
 export function makeUI(o) {
   const { G, P, keys, pressed, touch, hit, fx, mapImg, MAP_HALF, places, giverMarks, districtAt, isTouch, RES, getRes, setRes, gfx = {}, setInvert, toast, px, pz, yaw, mission, dev, setMark } = o;
-  const S = { sound: true, res: getRes(), weather: !!fx.weatherOn, invert: false, dev: false, aa: !window.QA, shadows: true, crt: false, fps: false, ...loadSettings() };
+  const S = { sound: true, res: getRes(), weather: !!fx.weatherOn, invert: false, dev: false, aa: !window.QA, shadows: true, crt: false, fps: false, steer: 'drag', ...loadSettings() };
   // graphics defaults changed on 2026-11-27 (sharper picture): take the new default height once, then keep the player's choice
   if (S.gfxv !== 2) { S.gfxv = 2; S.res = getRes(); S.resManual = false; }
   if (!RES[S.res]) S.res = getRes();
@@ -72,6 +72,7 @@ export function makeUI(o) {
     { k: 'fps', label: 'Show FPS', vals: [false, true], text: (v) => (v ? 'ON' : 'OFF') },
     { k: 'weather', label: 'Weather', vals: [false, true], text: (v) => (v ? 'ON' : 'OFF') },
     { k: 'invert', label: 'Invert look', vals: [false, true], text: (v) => (v ? 'ON' : 'OFF') },
+    ...(isTouch ? [{ k: 'steer', label: 'Touch steering', vals: ['drag', 'buttons', 'tilt'], text: (v) => ({ drag: 'SLIDE', buttons: 'BUTTONS', tilt: 'TILT' })[v] || 'SLIDE' }] : []), // touchdrive.js
     { k: 'dev', label: 'Dev tools', vals: [false, true], text: (v) => (v ? 'SHOWN' : 'HIDDEN') },
   ];
   const M = { open: false, view: 'main', sel: 0, map: false, mapT: 0, tabHold: false, items: [] };
@@ -96,6 +97,7 @@ export function makeUI(o) {
     if (k === 'aa' || k === 'crt' || k === 'shadows' || k === 'fps') gfx[k]?.(v);
     if (k === 'weather') fx.setWeather(v);
     if (k === 'invert') setInvert(v);
+    if (k === 'steer') window.__TD?.setMode(v); // touchdrive.js
     if (k === 'dev') { markDev(); toast(v ? 'Dev tools shown: F2 panel, F3 editor, ` time menu' : 'Dev tools hidden (shortcuts still work)', 3); }
     render();
   }

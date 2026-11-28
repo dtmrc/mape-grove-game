@@ -15,16 +15,20 @@ const SIZES = [
   ['android-landscape', 640, 360, [0, 0, 0, 0]],
   ['ipad-portrait', 768, 1024, [24, 0, 20, 0]],
 ];
-const CONTROLS = ['pad', 'jumpbtn', 'actbtn', 'usebtn', 'pausebtn', 'mapbtn', 'questbtn', 'bagbtn', 'pdgunbtn', 'dash', 'harmbtn', 'boobtn'];
+const FOOT = ['pad', 'jumpbtn', 'actbtn', 'usebtn', 'pausebtn', 'mapbtn', 'questbtn', 'bagbtn', 'pdgunbtn', 'dash', 'harmbtn', 'boobtn'];
+// in a car (body.driving, src/js/touchdrive.js): steer zone or < > buttons, pedals, DRIFT / HORN / EXIT, menu row, dash
+const DRIVE = ['dsteer', 'dbrake', 'dgas', 'dhand', 'dhorn', 'dexit', 'pausebtn', 'mapbtn', 'questbtn', 'dash'];
+const LAYOUTS = [['', FOOT, ''], ['-drive', DRIVE, 'driving'], ['-drive-buttons', DRIVE.map((id) => (id === 'dsteer' ? 'dleft' : id)).concat('dright'), 'driving steer-buttons']];
 module.exports = {
   name: 'touchui', desc: 'touch buttons never overlap each other, the stick or the HUD, portrait and landscape, with safe areas',
   async run({ S, check }) {
     const vp0 = S.page.viewportSize();
-    for (const [label, w, h, ins] of SIZES) {
+    for (const [suffix, CONTROLS, cls] of LAYOUTS) for (const [label0, w, h, ins] of SIZES) {
+      const label = label0 + suffix;
       await S.page.setViewportSize({ width: w, height: h });
-      const r = await S.page.evaluate(({ ins, CONTROLS }) => {
+      const r = await S.page.evaluate(({ ins, CONTROLS, cls }) => {
         const b = document.body, root = document.documentElement.style;
-        b.classList.add('touch'); b.classList.remove('titled', 'menu');
+        b.classList.add('touch'); b.classList.remove('titled', 'menu', 'driving', 'steer-buttons'); if (cls) b.classList.add(...cls.split(' '));
         ['--sa-t', '--sa-r', '--sa-b', '--sa-l'].forEach((k, i) => root.setProperty(k, ins[i] + 'px'));
         const forced = [], fake2 = [];
         const fake = null, disp = (id) => (id === 'dash' ? 'flex' : 'block'); // #dash (speedometer + radio buttons, src/js/dash.js) is a flex box
@@ -48,7 +52,7 @@ module.exports = {
         for (const id of forced) document.getElementById(id).style.removeProperty('display');
         const bag = document.getElementById('bagbtn'), bagHas = bag.classList.contains('has'); bag.classList.add('has');
         b.classList.add('talking');
-        const dialog = box(dl), shownWhileTalking = CONTROLS.filter((id) => { const e = document.getElementById(id); return e && getComputedStyle(e).display !== 'none' && getComputedStyle(e.closest('#touchui') || e).display !== 'none'; });
+        const dialog = box(dl), shownWhileTalking = CONTROLS.filter((id) => { const e = document.getElementById(id); return e && getComputedStyle(e).display !== 'none' && getComputedStyle(e.closest('#touchui, #drivui') || e).display !== 'none'; });
         b.classList.remove('talking'); bag.classList.toggle('has', bagHas); for (const id of forced) document.getElementById(id).style.setProperty('display', disp(id), 'important'); dl.innerHTML = dl0[0]; dl.style.cssText = dl0[1];
         const undoTr = () => trk.forEach(([e, d, h]) => { e.style.display = d; e.innerHTML = h; });
         const undoText = () => { for (const id in saved) { const e = document.getElementById(id); if (!e) continue; [e.innerHTML, e.style.cssText, e.className] = saved[id]; } fake2.forEach((e) => e.remove()); };
@@ -57,15 +61,15 @@ module.exports = {
         document.getElementById('carhp').style.display = 'block'; document.getElementById('fuel').style.display = 'flex';
         const st = document.getElementById('stars'); if (!st.textContent) st.innerHTML = '<i class="on">★</i>'.repeat(5);
         const hud = { minimap: box(document.getElementById('minimap')), tr: box(document.getElementById('tr')) };
-        window.__touchuiUndo = () => { undoText(); undoTr(); for (const id of forced) document.getElementById(id).style.removeProperty('display'); if (fake) fake.remove(); };
+        window.__touchuiUndo = () => { b.classList.remove('driving', 'steer-buttons'); undoText(); undoTr(); for (const id of forced) document.getElementById(id).style.removeProperty('display'); if (fake) fake.remove(); };
         return { got, hud, texts, dialog, shownWhileTalking, missing: CONTROLS.filter((id) => !got[id]) };
-      }, { ins, CONTROLS });
+      }, { ins, CONTROLS, cls });
       await S.page.screenshot({ path: path.join(__dirname, '..', '..', '..', 'qa-out', 'tests', `touchui-${label}.png`) }).catch(() => {});
       await S.page.evaluate(() => window.__touchuiUndo());
       // the same screen with a dialog box up (controls step aside), for eyeballing
-      await S.page.evaluate(() => { const d = document.getElementById('dialog'); d.innerHTML = '<div class="who"></div><div class="txt">Yellow markers are jobs. Blue is your RV: step in to nap and save.</div><i>▼</i>'; d.style.display = 'block'; document.body.classList.add('talking'); });
-      await S.page.screenshot({ path: path.join(__dirname, '..', '..', '..', 'qa-out', 'tests', `touchui-${label}-dialog.png`) }).catch(() => {});
-      await S.page.evaluate(() => { const d = document.getElementById('dialog'); d.style.display = 'none'; d.innerHTML = ''; document.body.classList.remove('talking'); });
+      if (!suffix) await S.page.evaluate(() => { const d = document.getElementById('dialog'); d.innerHTML = '<div class="who"></div><div class="txt">Yellow markers are jobs. Blue is your RV: step in to nap and save.</div><i>▼</i>'; d.style.display = 'block'; document.body.classList.add('talking'); });
+      if (!suffix) await S.page.screenshot({ path: path.join(__dirname, '..', '..', '..', 'qa-out', 'tests', `touchui-${label}-dialog.png`) }).catch(() => {});
+      if (!suffix) await S.page.evaluate(() => { const d = document.getElementById('dialog'); d.style.display = 'none'; d.innerHTML = ''; document.body.classList.remove('talking'); });
       const hit = (a, c) => a.l < c.r - 0.5 && c.l < a.r - 0.5 && a.t < c.b - 0.5 && c.t < a.b - 0.5;
       const ids = Object.keys(r.got), clash = [];
       for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) if (hit(r.got[ids[i]], r.got[ids[j]])) clash.push(ids[i] + '/' + ids[j]);

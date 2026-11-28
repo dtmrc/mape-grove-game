@@ -219,7 +219,7 @@ body.touch #radio { top: calc(var(--sa-t) + 236px); left: calc(16px + var(--sa-l
 body.touch #carname { top: calc(var(--sa-t) + 296px); bottom: auto; right: auto; left: 50%; transform: translateX(-50%); white-space: nowrap; }
 body.touch #dialog { bottom: calc(16px + var(--sa-b)); width: min(620px, calc(100% - 32px - var(--sa-l) - var(--sa-r))); }
 body.touch #storyui, body.touch #hensbt { bottom: calc(14px + var(--sa-b)); }
-body.talking #touchui, body.talking #bagbtn, body.talking #pdgunbtn, body.talking #dash, body.talking #harmbtn, body.talking #boobtn,
+body.talking #touchui, body.talking #drivui, body.menu #drivui, body.talking #bagbtn, body.talking #pdgunbtn, body.talking #dash, body.talking #harmbtn, body.talking #boobtn,
 body.menu #pdgunbtn, body.menu #dash, body.menu #harmbtn, body.menu #boobtn { display: none !important; }
 @media (min-width: 600px) {
   body.touch #objective { top: calc(12px + var(--sa-t)); left: calc(128px + var(--sa-l)); right: calc(264px + var(--sa-r)); }
@@ -243,4 +243,54 @@ body.menu #pdgunbtn, body.menu #dash, body.menu #harmbtn, body.menu #boobtn { di
 @media (max-width: 599px) and (max-height: 620px) {
   body.touch #dash { width: auto; flex-direction: row; align-items: center; right: calc(var(--btn-r) + 74px); bottom: calc(var(--btn-b) + 232px); }
   body.touch #radioctl { width: 72px; }
+  body.touch.driving #dash { right: calc(var(--btn-r) + 84px); }
+}
+/* ---- touch driving (src/js/touchdrive.js, 2026-11-28): body.driving swaps the stick and JUMP/PAW/USE for
+   STEER (or < > buttons, or tilt) bottom left and BRAKE / GAS pedals with DRIFT, HORN, EXIT bottom right.
+   Portrait: DRIFT above BRAKE, HORN and EXIT above GAS, the dash stays above them. Wide: HORN / EXIT left of
+   the pedals (the clock panel owns the top right), PAUSE/MAP/QUEST above the steer zone, text in between. */
+#drivui { display: none; }
+body.touch.driving:not(.titled) #drivui { display: block; }
+body.touch.driving #pad, body.touch.driving #tbtns, body.touch.driving #bagbtn, body.touch.driving #pdgunbtn,
+body.touch.driving #harmbtn, body.touch.driving #boobtn { display: none !important; }
+#drivui > * {
+  position: fixed; box-sizing: border-box; margin: 0; padding: 0; touch-action: none; user-select: none; -webkit-user-select: none;
+  font-family: inherit; color: var(--ink); text-align: center; border: 2px solid rgba(255, 255, 255, 0.5); background: rgba(20, 24, 40, 0.55);
+}
+#drivui .on { background: rgba(255, 210, 63, 0.6) !important; }
+#dsteer { --sw: min(200px, calc(100vw - var(--pad-l) - var(--btn-r) - 186px)); left: var(--pad-l); bottom: var(--pad-b); width: var(--sw); height: 100px; border-radius: 50px; background: rgba(255, 255, 255, 0.1); }
+#dsteer span { position: absolute; left: 0; right: 0; bottom: 4px; font-size: 14px; opacity: 0.7; pointer-events: none; }
+#dsteer.tilt span { font-size: 12px; }
+#dknob { position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; border-radius: 50%; background: rgba(255, 255, 255, 0.45); transform: translate(-50%, -50%); pointer-events: none; }
+#dsteer::before { content: ''; position: absolute; left: 18px; right: 18px; top: 50%; height: 4px; margin-top: -2px; background: rgba(255, 255, 255, 0.25); pointer-events: none; }
+#dleft, #dright { display: none; bottom: var(--pad-b); width: calc((min(200px, calc(100vw - var(--pad-l) - var(--btn-r) - 186px)) - 10px) / 2); height: 100px; border-radius: 18px; font-size: 30px; }
+#dleft { left: var(--pad-l); }
+#dright { left: calc(var(--pad-l) + (min(200px, calc(100vw - var(--pad-l) - var(--btn-r) - 186px)) + 10px) / 2); }
+body.steer-buttons #dsteer { display: none; }
+body.steer-buttons #dleft, body.steer-buttons #dright { display: block; }
+#drivui .pedal { display: flex; flex-direction: column; justify-content: center; align-items: center; font-size: 22px; line-height: 1; border-radius: 12px; }
+#dgas { right: var(--btn-r); bottom: var(--btn-b); width: 76px; height: 136px; border-color: rgba(127, 224, 127, 0.8) !important; background: rgba(30, 70, 30, 0.55) !important; }
+#dbrake { right: calc(var(--btn-r) + 86px); bottom: var(--btn-b); width: 76px; height: 100px; border-color: rgba(255, 110, 110, 0.8) !important; background: rgba(80, 24, 24, 0.55) !important; }
+#dbrake small { font-size: 14px; opacity: 0.75; margin-top: 4px; }
+#dgas.on { background: rgba(127, 224, 127, 0.65) !important; }
+#dbrake.on { background: rgba(255, 110, 110, 0.65) !important; }
+#dhand, #dhorn, #dexit { width: 76px; border-radius: 12px; font-size: 17px; }
+#dhand { right: calc(var(--btn-r) + 86px); bottom: calc(var(--btn-b) + 110px); height: 54px; }
+#dhorn { right: var(--btn-r); bottom: calc(var(--btn-b) + 146px); height: 46px; }
+#dexit { right: var(--btn-r); bottom: calc(var(--btn-b) + 202px); height: 42px; background: rgba(255, 210, 63, 0.35) !important; }
+body.touch.driving #menubtns { bottom: calc(var(--pad-b) + 176px); }
+body.touch.driving #prompt { bottom: calc(var(--pad-b) + 234px); }
+body.touch.driving #radiocap { font-size: 17px !important; }
+@media (min-width: 600px) {
+  #dsteer { --sw: 210px; width: 210px; height: 110px; border-radius: 55px; }
+  #dleft, #dright { width: 100px; height: 110px; }
+  #dright { left: calc(var(--pad-l) + 110px); }
+  #dgas { height: 130px; width: 86px; }
+  #dbrake { right: calc(var(--btn-r) + 96px); width: 86px; }
+  #dhand { right: calc(var(--btn-r) + 96px); width: 86px; bottom: calc(var(--btn-b) + 110px); height: 50px; }
+  #dhorn, #dexit { right: calc(var(--btn-r) + 192px); width: 64px; height: 56px; }
+  #dhorn { bottom: var(--btn-b); }
+  #dexit { bottom: calc(var(--btn-b) + 66px); }
+  body.touch.driving #menubtns { left: var(--pad-l); right: auto; bottom: calc(var(--pad-b) + 122px); justify-content: flex-start; }
+  body.touch.driving #prompt, body.touch.driving #radiocap, body.touch.driving #radio { left: calc(var(--pad-l) + 234px); right: calc(var(--btn-r) + 268px); }
 }

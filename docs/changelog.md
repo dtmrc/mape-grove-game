@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-11-28: phone driving controls (touchdrive.js)
+- diet: "Need better mobile driving controls". Before: one stick did gas and steering together, so steering eased off
+  the gas and fine steering at speed was hard; PAW was the handbrake, JUMP the horn.
+- In a car on a touch screen the stick and JUMP/PAW/USE give way to a driving layout: STEER bottom left (put a thumb
+  down anywhere and slide; the touch point is the centre, full lock at ~58 px, the centre follows past full lock),
+  GAS and BRAKE pedals bottom right (BRAKE then reverses; a thumb can slide between them), DRIFT (handbrake), HORN, EXIT.
+  Pause > SETTINGS > Touch steering: SLIDE (default), BUTTONS (big < >) or TILT (tilt the phone like a wheel, tap the
+  steer zone to re-centre; iOS asks for motion access when you pick it).
+- Layout in the touch layout block of style.css (body.driving), checked by suite 21-touchui at 10 sizes for both steering
+  layouts; suite 30-touchdrive drives with synthetic touches. Keyboard and gamepad unchanged. Flag TOUCHDRIVE_ENABLED.
 ## 2026-11-28: More town: Hwy 9 East shops, roadhouse, motel, Hollow Ln homes, farmsteads (moretown.js)
 - diet: "if we have improved performance capacity, lets add more houses and commercial buildings".
 - Headroom measured first (qa perf, SwiftShader): town views 330 to 490 draws, 170k to 300k tris (Estates ~500k); the
