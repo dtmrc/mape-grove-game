@@ -1,5 +1,31 @@
 # Changelog
 
+## 2026-11-29: Agartha frozen over: The Long Frost (agartha.js, agartha-ice.js, agartha-deep.js, agartha-city.js)
+- diet: "agartha is kind of boring. and its less icy than in the photos", "make a fun game loop for agartha and improve
+  the graphics", then "agartha should be an epic adventure".
+- Look: the meadow is gone. A frozen inner sea round the temple (cracked ice with a deeper crack layer, glitter), snow up
+  the bowl, a wall of glacier ice and giant spires on the rim, a frozen waterfall and its frozen stream, frosted columns
+  and temple with icicles, frozen giant mushrooms, frosted pines, drifting diamond dust, the far side of the inner earth
+  frozen overhead, aurora, a halo round the inner sun. Shaders in agartha-ice.js (ground, crystal, sky, dust, halos).
+- Skating: the sea is ice. The cat keeps his momentum, carves turns, and is faster than running (about 11 m/s sprinting).
+  The paving round the temple grips as before.
+- Quest "The Long Frost" ($500): the Rime Wyrm frosted the inner sun; Elder Ommu needs the three Hearts of Agartha.
+  1. Frozen Sea: ring the frost bell for a Vril Rush (60 s, trails of six shards, chain them for up to x8, jump for the
+     gold crown shard, a finished trail gives +3 s). 300 points wakes the Heart of the Sea.
+  2. The Maelstrom (new room): the eye opens in the west ice. A frozen whirlpool, one lane three times round and 38 m
+     down; the ice pulls you, the stick steers, forward pushes, back brakes, walls and stalagmites cost speed. Timed.
+  3. The Crystal City (new room): dark towers and frozen citizens; turn the mirrors (E) until the Vril beam reaches the
+     Heart Spire and the whole city lights up.
+  4. The temple: set the Hearts and the Rime Wyrm comes up through the sea. Skate after it, jump the frost rings, run
+     into the pink core in its tail three times. Five warmth; at zero the cat freezes and Ommu thaws him for another go.
+     Winning relights the inner sun (warmer light, stronger aurora) for good.
+- Afterwards: the bell runs the Vril Rush any time (best score, bronze/silver/gold at 400/1200/2500 with one-off bonuses,
+  cash per run), and the Maelstrom keeps a best time. The seven Vril stones side quest is unchanged.
+- Still code-only interiors built on first visit: nothing new is drawn or updated in town. Draw calls: sea 45 (51 with
+  the Wyrm), Maelstrom 21, city 27. Page +46 KB. game.js hook: one camTurn callback (the slide camera follows the lane).
+- Checks: suite 31-agartha plays the whole story; lookbook tools/qa/scenarios/agartha-look.cjs (--only hub|deep|city|phone).
+  Debug: window.__AGARTHA.stage(n) jumps the story (0..6), .rushStart(), .bossStart().
+
 ## 2026-11-29: forest gate to Agartha and Hyperborea (agartha.js, hyperborea.js)
 - diet: "a portal in the forest to teleport to a new land", "a way to travel to agartha", "the land should be hyperborea",
   then picked "Both: Agartha, then Hyperborea".

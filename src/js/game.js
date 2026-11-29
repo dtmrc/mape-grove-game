@@ -1751,7 +1751,7 @@ const haunted = makeHaunted({ scene, G, P, cat, places, NPC, fishing, quests, ca
 // otters: ambient wildlife on the water (src/js/otters.js)
 const otters = makeOtters({ scene, G, P, T, Sfx, blocked, places, camera, px: () => px(), pz: () => pz(), inside: () => INT.inside || jail.active() });
 // agartha: the stone gate in the Hollow Woods and the world inside the world (src/js/agartha.js)
-const agartha = makeAgartha({ scene, G, P, cat, camera, quests, say, toast, Sfx, addCash, hemi, post });
+const agartha = makeAgartha({ scene, G, P, cat, camera, quests, say, toast, Sfx, addCash, hemi, post, camTurn: (d) => { camYaw += d; return camYaw; } });
 // hyperborea: the land beyond the north wind, reached from Agartha's north gate (src/js/hyperborea.js)
 const hyperborea = makeHyperborea({ scene, G, P, cat, camera, quests, say, toast, Sfx, addCash, hemi, post, agartha });
 window.__G = { G, P, hyperborea, agartha, otters, haunted, hens, cave, fires, fishing, jail, enterCar, waterAt, events, fx, cars, peds, places, camera, scene, drawMap, MAP_HALF, talkTo, addHeat, patrols, busted, save, load, SAVE_KEY, get mission() { return mission; }, setCam: (y, p) => { camYaw = y; camPitch = p; camIdle = -99; } };

@@ -8,7 +8,7 @@ const f = arg.endsWith('.js') ? arg : path.join(arg, 'game.js');
 let s = fs.readFileSync(f, 'utf8'); const before = s;
 const HOOKS = [
   [["import { makeCave } from './cave.js';"], "\nimport { makeAgartha } from './agartha.js';", 'after', "import { makeAgartha } from './agartha.js';"],
-  [['window.__G = {'], "// agartha: the stone gate in the Hollow Woods and the world inside the world (src/js/agartha.js)\nconst agartha = makeAgartha({ scene, G, P, cat, camera, quests, say, toast, Sfx, addCash, hemi, post });\n", 'before', 'const agartha = makeAgartha('],
+  [['window.__G = {'], "// agartha: the stone gate in the Hollow Woods and the world inside the world (src/js/agartha.js)\nconst agartha = makeAgartha({ scene, G, P, cat, camera, quests, say, toast, Sfx, addCash, hemi, post, camTurn: (d) => { camYaw += d; return camYaw; } });\n", 'before', 'const agartha = makeAgartha('],
   [['    cave.update(dt);'], '\n    agartha.update(dt);', 'after', 'agartha.update(dt);'],
 ];
 let missing = 0;
