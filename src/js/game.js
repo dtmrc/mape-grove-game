@@ -7,6 +7,7 @@ import { buildWorld, inTown, NODES, ADJ, LIMIT, MAP_HALF, drawMap, districtAt, p
 import { Sfx } from './sfx.js';
 import { makeOtters } from './otters.js';
 import { makeCave } from './cave.js';
+import { makeAgartha } from './agartha.js';
 import { makeHens } from './hens.js';
 import { makeHaunted } from './haunted.js';
 import { makeMeows } from './meows.js';
@@ -1657,6 +1658,7 @@ function frame(now) {
     catshow.update(dt); // catshow
     fires.update(dt);
     cave.update(dt);
+    agartha.update(dt);
     hens.update(dt);
     haunted.update(dt);
     fishing.update(dt);
@@ -1746,7 +1748,9 @@ const hens = makeHens({ scene, G, P, cat, places, NPC, fishing, quests, cave, sa
 const haunted = makeHaunted({ scene, G, P, cat, places, NPC, fishing, quests, cave, hens, say, toast, Sfx, addCash, addHeat, hit, isTouch });
 // otters: ambient wildlife on the water (src/js/otters.js)
 const otters = makeOtters({ scene, G, P, T, Sfx, blocked, places, camera, px: () => px(), pz: () => pz(), inside: () => INT.inside || jail.active() });
-window.__G = { G, P, otters, haunted, hens, cave, fires, fishing, jail, enterCar, waterAt, events, fx, cars, peds, places, camera, scene, drawMap, MAP_HALF, talkTo, addHeat, patrols, busted, save, load, SAVE_KEY, get mission() { return mission; }, setCam: (y, p) => { camYaw = y; camPitch = p; camIdle = -99; } };
+// agartha: the stone gate in the Hollow Woods and the world inside the world (src/js/agartha.js)
+const agartha = makeAgartha({ scene, G, P, cat, camera, quests, say, toast, Sfx, addCash, hemi, post });
+window.__G = { G, P, agartha, otters, haunted, hens, cave, fires, fishing, jail, enterCar, waterAt, events, fx, cars, peds, places, camera, scene, drawMap, MAP_HALF, talkTo, addHeat, patrols, busted, save, load, SAVE_KEY, get mission() { return mission; }, setCam: (y, p) => { camYaw = y; camPitch = p; camIdle = -99; } };
 // police: Maple Grove PD, officers on foot, civilians who fight back (src/js/police.js, tools/police-hooks.mjs)
 const police = makePolice({ carsNear: (x, z, r) => CARG.near(x, z, r, _bCop), scene, G, P, cat, cars, peds, places, T, spawnCar, removeCar, damageCar, hurt, addHeat, addCash, toast, banner, respawn, puff, shake, Sfx, collide, blocked, roadOpts, navTarget, chaseAI, drive, exitCar, knock, attachPed, carCircles, hit, down, isTouch, camYaw: () => camYaw, px, pz, time: () => G.time, hidden: SV_.hidden });
 svc = makeServices({ scene, G, P, cars, peds, places, CAR_TYPES, NODES, ADJ, spawnCar, removeCar, spawnPed, removePed, nearestNode, roadOpts, chaseAI, drive, collide, addHeat, toast, Sfx, px, pz, hidden: SV_.hidden }); // ems

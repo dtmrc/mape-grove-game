@@ -2381,6 +2381,9 @@ KEEP_OUT.push({ x0: CAVE_SPOT.x - 11, x1: CAVE_SPOT.x + 9, z0: CAVE_SPOT.z - 11,
 export const SITE_SPOT = { x: -128, z: 62 };
 KEEP_OUT.push({ x0: CAVE_SPOT.x + 9, x1: CAVE_SPOT.x + 52, z0: CAVE_SPOT.z - 6, z1: CAVE_SPOT.z + 6 });
 KEEP_OUT.push({ x0: SITE_SPOT.x - 11, x1: SITE_SPOT.x + 11, z0: SITE_SPOT.z - 9, z1: SITE_SPOT.z + 9 });
+/** agartha.js: the stone ring gate to Agartha, in a clearing west of the Hollow Woods trail. yaw = the way the ring faces. */
+export const AGARTHA_SPOT = { x: -250, z: 165, yaw: Math.PI / 2 };
+KEEP_OUT.push({ x0: AGARTHA_SPOT.x - 8, x1: AGARTHA_SPOT.x + 8, z0: AGARTHA_SPOT.z - 8, z1: AGARTHA_SPOT.z + 8 });   // no trees in the gate's clearing
 
 // ---------- Maple Grove Estates, Phase II (2026-11-13, diet's markup): new streets + homes west of the Estates ----------
 function buildEstatesWest() {
