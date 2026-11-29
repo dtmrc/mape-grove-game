@@ -1,5 +1,5 @@
 // Agartha for Maple Grove: Off Leash (2026-11-29, diet: "a portal in the forest to travel to agartha").
-// A ring of carved stone hides in a clearing in the Hollow Woods (world.js AGARTHA_SPOT), filled with a slow swirl of
+// A ring of carved stone hides in a clearing in the Hollow Woods (world.js GATE_SPOT), filled with a slow swirl of
 // golden light. Walk into it and Goobles drops into Agartha, the world inside the world: the ground curves up all round
 // like the inside of a bowl, the far side of the inner earth hangs overhead in the haze, and the small inner sun burns at
 // the top of the sky. A stepped temple with a Vril crystal, crystal spires, giant mushrooms, broken columns. Elder Ommu,
@@ -13,7 +13,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { lambert, basic } from './gfx.js';
-import { colliders, lights, colTop, AGARTHA_SPOT } from './world.js';
+import { colliders, lights, colTop, GATE_SPOT } from './world.js';
 import { heightAt, setFloorProvider } from './terrain.js';
 import * as INTM from './interiors.js';
 
@@ -23,6 +23,7 @@ const ELDER = 'ELDER OMMU';
 const COL = '#ffc861';
 const R_WALK = 41.5;                       // the cat stays inside this radius (the bowl gets steep past it)
 const GATE_Z = 31;                         // the gate home, on the +z axis; the cat arrives just in front of it
+const NORTH_Z = -31;                       // the north gate (icy swirl) behind the temple: on to Hyperborea (hyperborea.js)
 const SPAWN = { x: 0, z: 27.2, yaw: 0 };   // rooms: yaw 0 faces -z (toward the temple)
 const OMMU_AT = { x: -2.6, z: 12.4 };
 // the stepped temple in the middle: tiers (half width, top), a stair up the +z face from z 9.5 (ground) to z 0 (top)
@@ -69,9 +70,9 @@ function mesh(geos, mat, name) { const m = new THREE.Mesh(mergeGeometries(geos, 
 
 // ------------------------------------------------------------------ shaders ------------------------------------------------------------------
 // the golden swirl inside each gate
-function membraneMat(U) {
+function membraneMat(U, ice) {
   return new THREE.ShaderMaterial({
-    uniforms: U, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false,
+    uniforms: U, defines: ice ? { ICE: 1 } : {}, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false,
     vertexShader: 'varying vec2 vP; void main(){ vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: `uniform float uT; uniform float uR; varying vec2 vP;
       void main(){
@@ -82,6 +83,10 @@ function membraneMat(U) {
         vec3 c = mix(vec3(0.95, 0.42, 0.08), vec3(1.0, 0.93, 0.62), s1 * s2);
         c += vec3(0.35, 0.25, 0.08) * s3 * (1.0 - r);
         c = mix(c, vec3(1.0, 0.98, 0.88), smoothstep(0.35, 0.0, r) * 0.7);
+        #ifdef ICE
+        c = mix(vec3(0.2, 0.62, 0.95), vec3(0.85, 1.0, 0.95), s1 * s2) + vec3(0.35, 0.15, 0.55) * s3 * (1.0 - r);
+        c = mix(c, vec3(0.95, 1.0, 1.0), smoothstep(0.35, 0.0, r) * 0.6);
+        #endif
         float al = smoothstep(1.0, 0.86, r) * (0.62 + 0.3 * s1);
         gl_FragColor = vec4(c, al);
       }`,
@@ -124,7 +129,7 @@ function skyMat(U) {
 
 // ------------------------------------------------------------------ the stone ring gate (outdoors and in Agartha) ------------------------------------------------------------------
 const GATE_R = 1.9, GATE_Y = 1.78, MEMB_R = 1.6;
-function makeGate(U, groundAt) {
+function makeGate(U, groundAt, ice = false) {
   const g = new THREE.Group();
   const stones = [], runes = [], N = 15;
   sd = 1871;
@@ -132,14 +137,14 @@ function makeGate(U, groundAt) {
     const a = (k / N) * Math.PI * 2, x = Math.cos(a) * GATE_R, y = GATE_Y + Math.sin(a) * GATE_R;
     const b = box(0.62, 0.78, 0.7); b.rotateZ(a); b.translate(x, y, 0); stones.push(paint(b, [0x8a8272, 0x7a7466, 0x948a78][k % 3], 0.08));
     const r = box(0.16, 0.26, 0.04); r.rotateZ(a); const rx = Math.cos(a) * (GATE_R + 0.02), ry = GATE_Y + Math.sin(a) * (GATE_R + 0.02);
-    runes.push(paint(at(r.clone(), rx, ry, 0.37), 0xffc860), paint(at(r, rx, ry, -0.37), 0xffc860));
+    { const rc = ice ? 0x9fe8ff : 0xffc860; runes.push(paint(at(r.clone(), rx, ry, 0.37), rc), paint(at(r, rx, ry, -0.37), rc)); }
   }
   // a capstone and two footing stones half sunk in the ground
   stones.push(paint(at(box(1.0, 0.5, 0.9), 0, GATE_Y + GATE_R + 0.32, 0), 0x6e685c, 0.05));
   for (const s of [-1, 1]) { const y0 = groundAt ? groundAt(s * 1.9) : 0; stones.push(paint(at(box(1.1, 0.7, 1.2), s * 1.9, y0 + 0.1, 0, 0, 0, s * 0.12), 0x6a6458, 0.06)); }
   g.add(mesh(stones, lambert({ vertexColors: true, flatShading: true }), 'agartha:gate'));
   g.add(mesh(runes, basic({ vertexColors: true }), 'agartha:runes'));
-  const memb = new THREE.Mesh(new THREE.CircleGeometry(MEMB_R, 40), membraneMat(U)); memb.position.y = GATE_Y; memb.name = 'agartha:membrane'; g.add(memb);
+  const memb = new THREE.Mesh(new THREE.CircleGeometry(MEMB_R, 40), membraneMat(U, ice)); memb.position.y = GATE_Y; memb.name = 'agartha:membrane'; g.add(memb);
   return g;
 }
 let glowTex = null;
@@ -283,6 +288,9 @@ function buildLand(api) {
     const gate = makeGate(U, (x) => bowlH(x, GATE_Z) - bowlH(0, GATE_Z)); gate.position.set(0, bowlH(0, GATE_Z), GATE_Z); root.add(gate);
     { const s = glow(0xffc060, 4.5, 0.5); s.position.set(0, bowlH(0, GATE_Z) + GATE_Y, GATE_Z); root.add(s); }
     circ.push({ x: -GATE_R, z: GATE_Z, r: 0.45, h: 9 }, { x: GATE_R, z: GATE_Z, r: 0.45, h: 9 });
+    const north = makeGate(U, (x) => bowlH(x, NORTH_Z) - bowlH(0, NORTH_Z), true); north.position.set(0, bowlH(0, NORTH_Z), NORTH_Z); root.add(north);
+    { const s = glow(0x9fe8ff, 4.5, 0.5); s.position.set(0, bowlH(0, NORTH_Z) + GATE_Y, NORTH_Z); root.add(s); }
+    circ.push({ x: -GATE_R, z: NORTH_Z, r: 0.45, h: 9 }, { x: GATE_R, z: NORTH_Z, r: 0.45, h: 9 });
     const ommu = makeOmmu(); ommu.position.set(OMMU_AT.x, 0, OMMU_AT.z); root.add(ommu);
     circ.push({ x: OMMU_AT.x, z: OMMU_AT.z, r: 0.55, h: 9, ommu: true });
     const stones = new THREE.Group(); root.add(stones);
@@ -312,7 +320,7 @@ function buildLand(api) {
       group: root, size: [100, 100], cols, name: 'Agartha', bake: false, halos: false,
       spawn: SPAWN, exit: { x: 0, z: -49.5, r: 0.05 },   // the way home is the gate (agartha.js), not an exit ring
       cam: { maxDist: 3.2, height: 40 },
-      lights: [{ x: 0, y: 5.5, z: -1.2, c: 0x8ff8ff, i: 0.8 }, { x: 0, y: GATE_Y + 2, z: GATE_Z, c: 0xffc060, i: 0.7 }, { x: OMMU_AT.x + 0.6, y: 3, z: OMMU_AT.z + 0.4, c: 0x8ff0ff, i: 0.5 }],
+      lights: [{ x: 0, y: 5.5, z: -1.2, c: 0x8ff8ff, i: 0.8 }, { x: 0, y: GATE_Y + 2, z: GATE_Z, c: 0xffc060, i: 0.7 }, { x: OMMU_AT.x + 0.6, y: 3, z: OMMU_AT.z + 0.4, c: 0x8ff0ff, i: 0.5 }, { x: 0, y: GATE_Y + 2 + bowlH(0, NORTH_Z), z: NORTH_Z, c: 0x9fe8ff, i: 0.6 }],
       interact: [api.ommuSpot],
       collide, solid,
       update: (t) => api.landUpdate(t),
@@ -326,13 +334,13 @@ export function makeAgartha(ctx) {
   let SV = {}; try { SV = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { SV = {}; }
   SV.got ||= {};
   const store = () => { try { localStorage.setItem(KEY, JSON.stringify(SV)); } catch (e) { /* private mode */ } };
-  const S = { inside: false, armed: true, armedIn: false, t: 0, flash: 0, near: false, talkN: 0, entries: 0 };
+  const S = { inside: false, armed: true, armedIn: false, armedN: false, t: 0, flash: 0, near: false, talkN: 0, entries: 0 };
   const U = { uT: { value: 0 }, uR: { value: MEMB_R } };
-  const api = { S, SV, U, spot: AGARTHA_SPOT };
+  const api = { S, SV, U, spot: GATE_SPOT };
   const count = () => STONES.reduce((n, _, i) => n + (SV.got[i] ? 1 : 0), 0);
 
   // ---------- outdoors: the gate in its clearing ----------
-  const A = AGARTHA_SPOT, nx = Math.sin(A.yaw), nz = Math.cos(A.yaw);   // the way the gate faces (its plane is across this)
+  const A = GATE_SPOT, nx = Math.sin(A.yaw), nz = Math.cos(A.yaw);   // the way the gate faces (its plane is across this)
   const h0 = heightAt(A.x, A.z);
   const gate = makeGate(U, (lx) => heightAt(A.x + Math.cos(A.yaw) * lx, A.z - Math.sin(A.yaw) * lx) - h0);
   const wrap = new THREE.Group(); wrap.position.set(A.x, 0, A.z); wrap.rotation.y = A.yaw + Math.PI / 2;   // ring plane faces along (nx, nz)
@@ -370,6 +378,10 @@ export function makeAgartha(ctx) {
     return INTM.enter(ROOM, { returnTo: { x: A.x + nx * 2.8, z: A.z + nz * 2.8, yaw: Math.atan2(nx, nz) } });
   };
   api.back = () => { if (INTM.current() !== ROOM) return false; travel(false); return INTM.exit(); };
+  // back from Hyperborea: arrive in front of the north gate, facing the temple; leaving by the forest gate still goes home
+  api.homeTo = () => ({ x: A.x + nx * 2.8, z: A.z + nz * 2.8, yaw: Math.atan2(nx, nz) });
+  api.fromNorth = () => { travel(false); return INTM.enter(ROOM, { spawn: { x: 0, z: NORTH_Z + 3.5, yaw: Math.PI }, returnTo: api.homeTo() }); };
+  api.NORTH_Z = NORTH_Z;
 
   // ---------- the land ----------
   INTM.registerRoom(ROOM, { name: 'Agartha', build: buildLand(api) });
@@ -381,12 +393,14 @@ export function makeAgartha(ctx) {
       [ELDER, 'I am Ommu, Keeper of the Vril. I have waited twelve thousand years for someone to come through that gate. And it is a cat. Fine. Fine!'],
       [ELDER, 'The last time surface people visited, our seven Vril stones went missing and turned up all over the place. Bring them back to the temple.'],
       [ELDER, 'Do that and I will pay you in your strange surface money. We find it in holes.'],
+      [ELDER, 'Oh, and the blue gate behind the temple leads north, out of the top of the world. Hyperborea. Go if you like sunshine and being smiled at.'],
     ],
     idle: [
       [[ELDER, 'The sun up there never sets. We tried a bedtime once. Nobody liked it.']],
       [[ELDER, 'Your surface people dig deep holes looking for us. We just use the gate. It is behind the old cabin, more or less.']],
       [[ELDER, 'Shamballa? The next cavern over. Overpriced. The parking is a nightmare.']],
       [[ELDER, 'The faceless man in your woods? Not one of ours. We assumed he was one of yours.']],
+      [[ELDER, 'The cold gate behind the temple goes up and out the top of the world, to Hyperborea. Lovely people. Far too cheerful. Tell them Ommu says hello. Coldly.']],
       [[ELDER, 'Those mushrooms are older than your country. Please do not scratch them.']],
     ],
     done: [
@@ -433,10 +447,13 @@ export function makeAgartha(ctx) {
     const gd = Math.hypot(lx, lz - SPAWN.z);
     if (!S.armedIn && gd > 1.0) S.armedIn = true;
     if (S.armedIn && !G.dialog && Math.abs(lz - GATE_Z) < 0.45 && Math.abs(lx) < 1.35) { S.armedIn = false; api.back(); }
+    // the north gate: on to Hyperborea (hyperborea.js sets api.toNorth)
+    if (!S.armedN && Math.hypot(lx, lz - NORTH_Z) > 3) S.armedN = true;
+    if (S.armedN && !G.dialog && api.toNorth && Math.abs(lz - NORTH_Z) < 0.45 && Math.abs(lx) < 1.35) { S.armedN = false; api.toNorth(); }
   };
   INTM.on('enter', (id) => {
     if (id !== ROOM) return;
-    S.inside = true; S.armedIn = false; S.entries++;
+    S.inside = true; S.armedIn = false; S.armedN = false; S.entries++;
     setFloorProvider((x, z, y) => { const R = window.__INT && window.__INT.room; return R ? floorLocal(x - R.origin.x, z - R.origin.z, y) : 0; });
     const R = window.__INT && window.__INT.room; if (R && R.exitM) R.exitM.visible = false;
     if (!SV.seen) { SV.seen = 1; store(); setTimeout(() => toast('Agartha. The world inside the world.', 4), 900); }

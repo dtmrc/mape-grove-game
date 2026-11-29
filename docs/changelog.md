@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-11-29: forest gate to Agartha and Hyperborea (agartha.js, hyperborea.js)
+- diet: "a portal in the forest to teleport to a new land", "a way to travel to agartha", "the land should be hyperborea",
+  then picked "Both: Agartha, then Hyperborea".
+- A ring of carved stone with a golden swirl in a clearing west of the Hollow Woods trail (world.js GATE_SPOT -250,165).
+  Walk into it: Agartha, the world inside the world (bowl that curves up, far side of the inner earth overhead, inner sun,
+  stepped temple, crystal spires, giant mushrooms). Elder Ommu wants his 7 Vril stones ($150, quest log).
+- The blue north gate behind Agartha's temple leads on to Hyperborea: meadow under a midnight sun, aurora over snowy peaks,
+  a sea with swans, birches, a standing stone ring, a round white temple. Elder Aster wants his 7 sunstones ($150).
+  Hyperborea's gate goes back to Agartha; Agartha's gate goes home to the woods.
+- Both lands are code-only interiors (layer 1, built on first visit): nothing is drawn or updated in town. The outdoor
+  gate is 4 draw calls, hidden past 150 m. All geometry and shaders are procedural (+~45 KB to the page).
+- Walkthroughs with screenshots: tools/qa/scenarios/agartha.cjs and hyperborea.cjs. Debug window.__AGARTHA, __HYPERBOREA.
+
 ## 2026-11-28: phone driving controls (touchdrive.js)
 - diet: "Need better mobile driving controls". Before: one stick did gas and steering together, so steering eased off
   the gas and fine steering at speed was hard; PAW was the handbrake, JUMP the horn.
