@@ -616,7 +616,10 @@ const MISSIONS = {
         spawnCar('hatch', ...at(-2.6, 0), st.yaw, { color: 0xe03030, role: 'race', driver: 'racer' }),
         spawnCar('pickup', ...at(-2.6, 7), st.yaw, { color: 0x2e86c1, role: 'race', driver: 'racer' }),
       ];
-      for (const r of this.rivals) { r.cp = 0; r.skill = 0.86 + Math.random() * 0.06; }
+      for (const r of this.rivals) { r.cp = 0; r.skill = 0.62 + Math.random() * 0.05; }
+      // race pace (diet 2026-11-30: the kids were too fast to catch): route distance to each checkpoint, so the
+      // racers can rubber-band against the player's real progress in metres
+      this.cum = []; let L = 0, q = st; for (const c of this.cps) { L += Math.hypot(c.x - q.x, c.z - q.z); this.cum.push(L); q = c; }
       this.cp = 0; this.count = 3.5; this.place = 1;
       setCheck(this.cps[0].x, this.cps[0].z, 5);
       objective('Race the Quik Stop Kids. Hit every checkpoint!');
@@ -647,8 +650,9 @@ const MISSIONS = {
         }
         const n = this.cps[this.cp]; setCheck(n.x, n.z, 5);
       }
-      const prog = (o, cp) => cp * 1000 - Math.hypot(o.x - this.cps[Math.min(cp, this.cps.length - 1)].x, o.z - this.cps[Math.min(cp, this.cps.length - 1)].z);
-      const me = prog(me0, this.cp);
+      const prog = (o, cp) => (cp >= this.cps.length ? this.cum[this.cps.length - 1] + 1 : this.cum[cp] - Math.hypot(o.x - this.cps[cp].x, o.z - this.cps[cp].z));
+      const me = prog(me0, this.cp); this.myProg = me;
+      for (const r of this.rivals) r.prog = prog(r, r.cp);
       this.place = 1 + this.rivals.filter((r) => prog(r, r.cp) > me).length;
       objective(this.out > 0 ? (this.wrecked ? 'Grab any car and keep racing!' : 'Get back in the car!') : `Slurpee Sprint: checkpoint ${this.cp + 1}/${this.cps.length}. Position ${this.place}/3`);
     },
@@ -923,8 +927,19 @@ function patrolAI(c, dt) {
 function racerAI(c, dt) {
   const m = mission; if (!m || !m.cps || m.count > 0) { drive(c, 0, 0, true, dt); return; }
   if (c.cp >= m.cps.length) { drive(c, 0, 0, true, dt); return; }
-  const cp = m.cps[c.cp];
-  c.topMul = c.skill;
+  const cp = m.cps[c.cp], nx = m.cps[c.cp + 1];
+  // race pace (diet 2026-11-30): the kids used to take every corner flat out at 90% of top speed, which no player car
+  // can match. Now they brake for the turn at each checkpoint, and rubber-band: ease off when well ahead of the
+  // player, push a little when behind, so the race stays close but winnable in an ordinary car.
+  const gap = (c.prog || 0) - (m.myProg || 0); // metres ahead of the player along the route
+  const band = gap > 0 ? Math.max(0.5, 1 - gap / 80) : Math.min(1.15, 1 + (-gap - 30) / 300);
+  c.topMul = Math.min(0.85, c.skill * band);
+  let turn = 0;
+  if (nx) { turn = Math.atan2(nx.x - cp.x, nx.z - cp.z) - Math.atan2(cp.x - c.x, cp.z - c.z); turn = Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn))); }
+  const dist = Math.hypot(cp.x - c.x, cp.z - c.z), vc = (5 + 11 * (1 - turn / Math.PI) ** 2) * Math.max(0.75, band);
+  const want = Math.min(c.spec.top * c.topMul, Math.sqrt(vc * vc + 2 * 7 * Math.max(0, dist - 7)));
+  if (c.speed > want + 1.5 && !(c.rev > 0)) { const d = steerTo(c, cp.x, cp.z); drive(c, -0.5, Math.max(-1, Math.min(1, d * 2.2)), false, dt); return; }
+  if (c.speed > want && !(c.rev > 0)) { const d = steerTo(c, cp.x, cp.z); drive(c, 0, Math.max(-1, Math.min(1, d * 2.2)), false, dt); return; }
   chaseAI(c, dt, cp.x, cp.z);
 }
 function fleeAI(c, dt) {
