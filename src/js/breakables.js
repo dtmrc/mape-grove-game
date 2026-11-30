@@ -165,7 +165,7 @@ const HIT = {
 function hitCar(car, kind, sp, snapped) {
   const H = HIT[kind] || HIT.sign, dv = snapped ? H.dv * 0.6 : H.dv, k = Math.max(0.05, sp - dv) / sp;
   car.vx *= k; car.vz *= k;
-  if (ctx.damageCar) ctx.damageCar(car, H.dmg * (sp - 3));
+  if (ctx.damageCar) ctx.damageCar(car, H.dmg * (sp - 3), true);
   if (car.driver === 'player' && ctx.shake) ctx.shake(Math.min(0.5, H.dv * sp / 180));
 }
 

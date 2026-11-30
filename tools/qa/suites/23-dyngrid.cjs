@@ -33,6 +33,7 @@ module.exports = {
     check(`population grew at least 4x (${b.cars} -> ${x8.cars})`, x8.cars >= b.cars * 4, r.out);
     check(`candidates per car stay flat (${b.perCarPerFrame} -> ${x8.perCarPerFrame}, brute force would be ~${Math.round(x8.cars / b.cars)}x)`, x8.perCarPerFrame <= b.perCarPerFrame * 1.5 + 2, r.out);
     check(`two cars driven into each other still collide (gap ${r.crash.gap.toFixed(2)} m, damage ${r.crash.dmg.toFixed(0)})`, r.crash.gap > 1.5 && r.crash.dmg > 0, r.crash);
+    check(`cars are not fragile: a 58 km/h head-on costs each car under 25 hp (${(r.crash.dmg / 2).toFixed(0)})`, r.crash.dmg / 2 < 25, r.crash);
     check('test cars cleaned up', r.left < 40, r.left);
   },
 };
