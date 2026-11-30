@@ -827,12 +827,17 @@ function carWorld(c, dt) {
     if (imp < 0) {
       c.vx -= hitN[0] * imp * 1.35; c.vz -= hitN[1] * imp * 1.35;
       c.vx *= 0.85; c.vz *= 0.85; if (c.yr) c.yr *= 0.6; // driving
-      if (-imp > 5) { damageCar(c, (-imp - 4) * 2.2); if (c.driver === 'player') { Sfx.crash(-imp); shake(Math.min(0.6, -imp / 25)); } }
+      if (-imp > 5) { damageCar(c, (-imp - 4) * 2.2, true); if (c.driver === 'player') { Sfx.crash(-imp); shake(Math.min(0.6, -imp / 25)); } }
     }
   }
 }
-function damageCar(c, n) {
+// Crash toughness (diet 2026-11-30: "cars are a bit too fragile"): bumps into walls, props and other cars do this
+// fraction of their old damage, so a car takes about 1.7x the knocks before it smokes or burns. Gunfire and blasts are
+// unchanged. Gary's finale cart keeps the old rate: wrecking it is the mission, tuned against hp 140.
+const CRASH_K = 0.6;
+function damageCar(c, n, crash) {
   if (c.dead) return;
+  if (crash && c.role !== 'gary') n *= CRASH_K;
   c.hp -= n;
   if (c.hp <= 0) { c.hp = 0; c.fire = 3.5; }
 }
@@ -1151,7 +1156,7 @@ function interactions(dt) {
         const j = -1.3 * vrel / (1 / ma + 1 / mb);
         A.vx -= j / ma * nx; A.vz -= j / ma * nz; B.vx += j / mb * nx; B.vz += j / mb * nz; CP.spin(A, ax + nx * ra, az + nz * ra, -j / ma * nx, -j / ma * nz); CP.spin(B, bx - nx * rb, bz - nz * rb, j / mb * nx, j / mb * nz); // driving: off-centre hits spin cars
         const dmg = Math.max(0, -vrel - 3) * 2.5;
-        damageCar(A, dmg); damageCar(B, dmg);
+        damageCar(A, dmg, true); damageCar(B, dmg, true);
         for (const C of [A, B]) if (C.driver === 'ai' && -vrel > 3) { C.bumped = 1.5; }
         if ((A === P.car || B === P.car) && -vrel > 3) {
           Sfx.crash(-vrel); shake(Math.min(0.5, -vrel / 30));
