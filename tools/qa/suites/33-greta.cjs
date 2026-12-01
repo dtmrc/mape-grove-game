@@ -66,8 +66,9 @@ module.exports = {
 
     const fin = await S.js(async () => {
       const QA = window.QA, R = window.__GRETA, G = window.__G, L = window.__LIFE;
-      const rep0 = L.rep, members = R.crowd.slice();
+      const members = R.crowd.slice();
       QA.step(400, { render: false });   // 20 s more beside the crowd
+      const rep0 = L.rep;   // read here: a stray knockdown nearby during those 20 s also moves the town's opinion
       R.S.t = 999; QA.step(2, { render: false });   // the rally runs out
       const state = R.S.state, signs = members.filter((p) => p.gr || (p.sl && p.sl.act === 'protest')).length;
       const walking = members.filter((p) => G.peds.includes(p) && (p.state === 'walk' || p.state === 'life')).length;
