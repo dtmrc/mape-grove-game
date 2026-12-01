@@ -9,7 +9,7 @@
 //
 // Each mission's snap/resume lives here (RESUME), so game.js and jobs.js only carry two small hooks:
 //   game.js: MSAVE.init({...}) after makeJobs, MSAVE.tick(dt) in the frame, the key in SAVE_KEYS.
-//   jobs.js: signs keep their text index + yaw, and SIGN_TEXT is exported.
+//   jobs.js: signs keep their design index + yaw, and jobs.hoaSign rebuilds one (hoasigns.js).
 // A mission with no RESUME entry restarts from its start() after a reload (better than losing it).
 // Debug / tests: window.__G.msave.{ write, read, clear, resumeNow }.
 
@@ -62,10 +62,10 @@ const RESUME = {
   signs: {
     snap: (m) => ({ timer: m.timer, got: m.got, signs: m.signs.map((g) => ({ x: g.x, z: g.z, yaw: g.yaw || 0, i: g.i | 0, alive: !!g.alive })) }),
     resume(m, s) {
-      const { jobs, makeMarker, objective } = A, T = jobs.SIGN_TEXT;
+      const { jobs, makeMarker, objective } = A;
       m.signs = s.signs.map((g) => {
         if (!g.alive) return { x: g.x, z: g.z, i: g.i, yaw: g.yaw, alive: false };
-        const t = T[g.i % T.length], o = jobs.signProp(t[0], t[1], t[2], g.x, g.z, g.yaw), mk = makeMarker('mission', g.x, g.z, 0.5); mk.children[1].visible = false;
+        const o = jobs.hoaSign(g.i, g.x, g.z, g.yaw), mk = makeMarker('mission', g.x, g.z, 0.5); mk.children[1].visible = false;
         return { x: g.x, z: g.z, g: o, mk, i: g.i, yaw: g.yaw, alive: true };
       });
       m.timer = timed(s.timer); m.got = s.got | 0; m.wasHit = !!A.P.punchHit;
