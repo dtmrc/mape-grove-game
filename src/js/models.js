@@ -338,7 +338,7 @@ export function makeHuman(o = {}) {
   mergedPart(head, hp);
   addShadow(root, 0.9, 0.9);
   root.scale.setScalar(sc);
-  root.userData = { body, torso, legs, arms, head, scale: sc, seed: Math.random() * 10 };
+  root.userData = { body, torso, legs, arms, head, scale: sc, seed: Math.random() * 10, pantsC: pants.color.getHex() }; // pantsC: streetlife bent legs
   rigMerge(root);   // 15+ draw calls -> 5, same triangles and pose (rigmerge.js)
   return root;
 }

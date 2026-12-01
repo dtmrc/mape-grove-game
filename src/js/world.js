@@ -501,6 +501,7 @@ function bench(F, lx, lz, rr = 0) {
   const [bx, bz] = rot(x, z, 0, -0.25, ry);
   addS(new THREE.BoxGeometry(1.8, 0.5, 0.08), 'wood', 0xffffff, bx, 0.8, bz, ry);
   colBox(x, z, 1.8, 0.6, 1, ry, { top: 0.55 }); // engine: stand on the seat
+  (places.benches || (places.benches = [])).push({ x, z, ry }); // streetlife: walkers sit here
 }
 function picnic(x, z, ry = 0) {
   addS(new THREE.BoxGeometry(2, 0.08, 0.9), 'wood', 0xffffff, x, 0.75, z, ry);
