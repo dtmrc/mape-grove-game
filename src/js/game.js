@@ -49,7 +49,6 @@ import { registerVehicles, pickModel, makeModelCar } from './vehicles.js'; // re
 import { makeServices } from './ems.js'; // ems: drivable fire engine / ambulance / tractor + ambulance dispatch
 import { EDGES as CP_EDGES } from './world.js'; // driving
 import { makeDynGrid } from './dyngrid.js'; // broad phase for cars + peds
-import { makeGreta } from './greta.js'; // Greta's climate strike on the town green
 import { makeStreetLife } from './streetlife.js'; // walkers with a life: benches, chats, phone calls, reactions to Goobles
 import { makePrewarm } from './prewarm.js'; // shaders + textures ready behind the title screen
 import { vfreeGuard } from './vfree.js';
@@ -376,7 +375,6 @@ function spawnTraffic(type) {
 // ---------------- peds ----------------
 const peds = [];
 let life = null; // streetlife.js (made after police)
-let greta = null; // greta.js (made after streetlife)
 // dyngrid: cars and peds in a spatial grid, refilled at the start of each phase that moves them (updatePlayer, updateCars,
 // interactions). Every "for each car / ped near X" below asks the grid, so the cost follows what is nearby, not the totals.
 const CARG = makeDynGrid(8), PEDG = makeDynGrid(8);
@@ -1133,7 +1131,7 @@ function updatePlayer(dt) {
   // interact
   if (hit('e', 'f', 'enter') && !(P.lock > 0)) {
     const npc = nearNpc();
-    if (catshow.interact()) { /* catshow: entries desk */ } else if (greta && greta.interact()) { /* greta */ } else if (hoa.interact() || oddjobs.interact()) { /* hoastory + oddjobs */ } else if (haunted.interact()) { /* haunted: note, fetch items, site, bulldozer */ } else if (hens.interact()) { /* hens: clues, coop, bucket */ } else if (cave.interact()) { /* cave: torch, sign */ } else if (fires.interact()) { /* firestarter: pick up kit, condemned door */ } else if (yardcats.interact()) { /* yardcats: flirt */ } else if (fishing.interact()) { /* shop, cast, cook, skin */ } else if (npc && !mission) talkTo(npc);
+    if (catshow.interact()) { /* catshow: entries desk */ } else if (hoa.interact() || oddjobs.interact()) { /* hoastory + oddjobs */ } else if (haunted.interact()) { /* haunted: note, fetch items, site, bulldozer */ } else if (hens.interact()) { /* hens: clues, coop, bucket */ } else if (cave.interact()) { /* cave: torch, sign */ } else if (fires.interact()) { /* firestarter: pick up kit, condemned door */ } else if (yardcats.interact()) { /* yardcats: flirt */ } else if (fishing.interact()) { /* shop, cast, cook, skin */ } else if (npc && !mission) talkTo(npc);
     else if (near) enterCar(near);
   }
   if (hit('e', 'f', 'enter') === false && false) {/* noop */}
@@ -1664,7 +1662,6 @@ function frame(now) {
     updateCars(dt);
     TC.update(dt); // driving: signal lamps
     for (const p of peds) updatePed(p, dt);
-    if (greta) greta.update(dt); // greta: climate strike on the green
     if (life) life.update(dt); // streetlife: bubbles, witnesses, reputation
     SCULL.sleepFar(cars, camera.far); SCULL.sleepFar(peds, camera.far); // scenecull: beyond the far plane = out of the scene graph
     interactions(dt);
@@ -1724,7 +1721,7 @@ function frame(now) {
   if (P.car) setStyle(hud.carhpfill, 'width', Math.min(100, P.car.hp / (P.car.maxHp || 100) * 100) + '%');
   setStyle(hud.fuel, 'display', P.car ? 'flex' : 'none');
   if (P.car) { const f = P.car.fuel ?? 100, el = hud.fuelfill; setStyle(el, 'width', f + '%'); setStyle(el, 'background', f < 20 ? '#ff4040' : f < 45 ? '#ffd23f' : '#7fe07f'); setClass(hud.fuel, 'low', f < 20); setClass(hud.fuel, 'pump', !!P.car.filling); }
-  const prompt = !P.car && !G.dialog && !G.paused ? (catshow.prompt() || (greta && greta.prompt()) || hoa.prompt() || oddjobs.prompt() || haunted.prompt() || hens.prompt() || cave.prompt() || fires.prompt() || yardcats.prompt() || fishing.prompt() || (nearNpc() && !mission ? 'E: Talk' : nearestCar() ? 'E: Get in' : '')) : '';
+  const prompt = !P.car && !G.dialog && !G.paused ? (catshow.prompt() || hoa.prompt() || oddjobs.prompt() || haunted.prompt() || hens.prompt() || cave.prompt() || fires.prompt() || yardcats.prompt() || fishing.prompt() || (nearNpc() && !mission ? 'E: Talk' : nearestCar() ? 'E: Get in' : '')) : '';
   setText(hud.prompt, prompt); setStyle(hud.prompt, 'display', prompt ? 'block' : 'none');
   if (jail.active() && !G.dialog && !G.paused) { const jp = jail.prompt(); setText(hud.prompt, jp); setStyle(hud.prompt, 'display', jp ? 'block' : 'none'); } // jailbreak
   setText(hud.usebtn, P.car ? 'EXIT' : prompt ? (prompt.includes('Talk') ? 'TALK' : prompt.includes('Get in') ? 'GET IN' : prompt.replace(/^E[:!]? ?/, '').split(' ')[0].toUpperCase().slice(0, 6)) : 'USE');
@@ -1790,7 +1787,6 @@ svc = makeServices({ scene, G, P, cars, peds, places, CAR_TYPES, NODES, ADJ, spa
 window.__G.police = police; window.__G.cat = cat; window.__G.yardcats = yardcats;
 // catshow: the Grand National Feline Classic at the gazebo (src/js/catshow.js)
 const catshow = makeCatShow({ scene, G, P, cat, places, quests, fishing, yardcats, say, toast, banner, Sfx, addCash, isTouch, mission: () => mission, inside: () => INT.inside }); window.__G.catshow = catshow;
-greta = makeGreta({ scene, G, P, peds, places, life, spawnPed, hidden: SV_.hidden, say, toast, banner, Sfx, isTouch, busy: () => !!(catshow.S.show || INT.inside || jail.active()) }); // greta.js
 Object.assign(window.__G, { climb, colliders: W_COLS, floorAt: TER.floorAt }); // climb: test handles
 window.__G.heightAt = TER.heightAt; // jailbreak suite: ground must stay flat under the cell block
 Object.assign(window.__G, { banner, toast, addCash });
