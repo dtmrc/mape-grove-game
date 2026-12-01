@@ -320,6 +320,7 @@ export function makeStreetLife(A) {
   }
 
   // ------------------------------------------------ the life states
+  const ext = {};   // extra acts: name -> fn(p, dt, dPl, vis, t) returning a walk speed (0 = standing)
   function life(p, dt, dPl) {
     const s = p.sl, u = p.mesh.userData, vis = !p._asleep, t = T + s.seed;
     s.t -= dt;
@@ -447,7 +448,7 @@ export function makeStreetLife(A) {
         if (s.t <= 0) endLife(p);
         break;
       }
-      default: endLife(p);
+      default: { const fn = ext[s.act]; if (fn) moving = fn(p, dt, dPl, vis, t) || 0; else endLife(p); }   // acts other systems add (greta.js: 'protest')
     }
     if (p.state !== 'life') return;   // ended above: the walk resumes next frame
     if (moving) {
@@ -474,7 +475,7 @@ export function makeStreetLife(A) {
       const p = b.owner;
       if ((b.t -= dt) <= 0 || !p.mesh.parent || p.state === 'down') { b.hide(); continue; }
       const sit = p.sl && (p.sl.act === 'sit' || p.sl.act === 'tie');
-      b.sprite.position.set(p.x, (sit ? 1.6 : 2.05) * (p.mesh.userData.scale || 1), p.z);
+      b.sprite.position.set(p.x, (p.y || 0) + (sit ? 1.6 : 2.05) * (p.mesh.userData.scale || 1), p.z);   // p.y: speakers standing on something (greta.js)
     }
     if (!S.on) { downs.length = 0; return; }
     // someone got knocked down near Goobles: he did it. The victim remembers, the town talks, witnesses react.
@@ -516,7 +517,17 @@ export function makeStreetLife(A) {
     const h = G.clock;
     return h >= 22.5 || h < 5 ? 7 : h >= 20.5 || h < 6.5 ? 13 : 20;
   }
-  const api = { update, pedHook, walkerTarget, get rep() { return rep; }, set rep(v) { rep = clamp(+v || 0, -10, 5); repDirty = true; }, tier, seats, shops, pool, L, CHATS,
+  // other systems borrow a walker: walk to (x, z), then do `act` (registered with addAct) for t seconds
+  function recruit(p, x, z, act, t) {
+    if (!eligible(p)) return false;
+    if (!p.sl) init(p);
+    if (p.state === 'life') endLife(p, true);
+    goTo(p, x, z, act, t);
+    p.sl.t = Math.max(12, Math.hypot(x - p.x, z - p.z) / Math.max(0.8, p.speed) * 1.6 + 4);   // the goto timeout scales with the walk
+    return true;
+  }
+  const release = (p) => { if (p.sl && p.state === 'life') endLife(p); };
+  const api = { update, pedHook, walkerTarget, eligible, recruit, release, speak: (p, text, style) => { if (!p.sl) init(p); speak(p, text, style); }, addAct: (name, fn) => { ext[name] = fn; }, rest, get rep() { return rep; }, set rep(v) { rep = clamp(+v || 0, -10, 5); repDirty = true; }, tier, seats, shops, pool, L, CHATS,
     stats: () => { const c = {}; for (const p of peds) if (p.sl) { const k = p.state === 'life' ? p.sl.act : p.state; c[k] = (c[k] || 0) + 1; } return c; },
     force: (p, act, t = 8) => { if (!p.sl) init(p); if (p.state === 'life') endLife(p); if (act === 'sit') { const q = freeSpot(seats, p.x, p.z, 40); if (q) goTo(p, q.x + q.fx * 0.75, q.z + q.fz * 0.75, 'sit', t, q); return p.sl.act; }
       if (act === 'window') { const q = freeSpot(shops, p.x, p.z, 40); if (q) goTo(p, q.x, q.z, 'window', t, q); return p.sl.act; }
