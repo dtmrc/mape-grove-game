@@ -141,37 +141,46 @@ export function makeJobs(A) {
         const spots = HOASIGNS.pickSigns(6), d0 = (Math.random() * HOASIGNS.DESIGNS.length) | 0;
         this.signs = spots.map((l, k) => { const i = d0 + k; const g = hoaSign(i, l.x, l.z, l.yaw); const mk = makeMarker('mission', l.x, l.z, 0.5); mk.children[1].visible = false; return { x: l.x, z: l.z, g, mk, alive: true, i, yaw: l.yaw }; });
         this.timer = 180; this.got = 0; this.wasHit = !!P.punchHit;
-        objective('Paw 6 HOA lawn signs in the Estates. (0/6)');
+        objective('Run over 6 HOA signs in the Estates. Any car will do. (0/6)');
       },
       update(dt) {
         if ((this.timer -= dt) <= 0) return endMission(false, "Time's up. The HOA re-staked every sign before dawn.");
         const live = this.signs.filter((s) => s.alive);
         let best = null, bd = 1e9; for (const s of live) { const d = Math.hypot(s.x - P.x, s.z - P.z); if (d < bd) { bd = d; best = s; } }
         if (best && (!G.check || G.check.x !== best.x || G.check.z !== best.z)) setCheck(best.x, best.z, 1, 'HOA sign');
-        const hitNow = !!P.punchHit && P.punch > 0;
-        if (hitNow && !this.wasHit && !P.car) {
-          const fx = Math.sin(P.yaw), fz = Math.cos(P.yaw);
+        // 2026-12-02 (diet: "run them over with a vehicle instead of pawing them"): only a moving car knocks a sign down.
+        // A paw just bonks off it with a hint. Knocked signs cartwheel away and are removed after a second and a half.
+        for (const s of this.signs) if (s.fly) {
+          const f = s.fly; f.t += dt; f.vy -= 14 * dt; s.g.position.x += f.vx * dt; s.g.position.z += f.vz * dt; s.g.position.y = Math.max(0, s.g.position.y + f.vy * dt);
+          s.g.rotation.x += f.spin * dt; s.g.rotation.z += f.spin * 0.6 * dt;
+          if (f.t > 1.5) { scene.remove(s.g); s.fly = null; }
+        }
+        const c = P.car;
+        if (c && Math.abs(c.speed || 0) > 2.5) {
+          const fx = Math.sin(c.yaw), fz = Math.cos(c.yaw), hl = c.spec.len / 2 + 0.35, hw = c.spec.wid / 2 + 0.35, sp = Math.abs(c.speed);
           for (const s of live) {
-            const dx = s.x - P.x, dz = s.z - P.z;
-            if (Math.hypot(dx, dz) < 1.6 && dx * fx + dz * fz > -0.2) {
-              s.alive = false; scene.remove(s.g); scene.remove(s.mk); this.got++; Sfx.punch(); Sfx.blip(900);
-              toast(['Thwack. One sign down.', 'The sign folds like a lawn chair.', 'That one said NO WHIMSY. Bold of it.', 'Sign: flattened. Lawn: improved.', 'Crunch. Very satisfying.', 'The last sign. Freedom has a sound.'][Math.min(5, this.got - 1)], 2.5);
-              if (this.got === 4) addHeat(2, 'sign vandalism');
-              if (this.got >= 6) return endMission(true, 'Six signs down. The Estates look... quieter.');
-              objective(`Paw the HOA lawn signs in the Estates. (${this.got}/6)`);
-              break;
-            }
+            const dx = s.x - c.x, dz = s.z - c.z;
+            if (Math.abs(dx * fx + dz * fz) > hl || Math.abs(dx * fz - dz * fx) > hw) continue;
+            s.alive = false; scene.remove(s.mk); this.got++;
+            const dir = Math.sign(c.speed) || 1; s.fly = { t: 0, vx: fx * dir * sp * 0.6, vz: fz * dir * sp * 0.6, vy: 3 + sp * 0.25, spin: 6 + sp * 0.4 };
+            if (Sfx.crash) Sfx.crash(Math.min(6, sp * 0.4)); else Sfx.punch(); Sfx.blip(900);
+            toast(['Thunk. One sign down.', 'The sign folds like a lawn chair.', 'That one said NO WHIMSY. Bold of it.', 'Sign: flattened. Lawn: improved.', 'Crunch. Very satisfying.', 'The last sign. Freedom has a sound.'][Math.min(5, this.got - 1)], 2.5);
+            if (this.got === 4) addHeat(2, 'sign vandalism');
+            if (this.got >= 6) return endMission(true, 'Six signs down. The Estates look... quieter.');
+            objective(`Run over the HOA signs in the Estates. (${this.got}/6)`);
           }
         }
+        const hitNow = !!P.punchHit && P.punch > 0;
+        if (hitNow && !this.wasHit && !c && live.some((s) => Math.hypot(s.x - P.x, s.z - P.z) < 1.8)) { Sfx.punch(); toast('Bonk. HOA signs are rated for cats. Grab a car and run it over.', 2.5); }
         this.wasHit = hitNow;
       },
-      cleanup() { for (const s of this.signs) { if (s.alive) { scene.remove(s.g); scene.remove(s.mk); } s.alive = false; } G.check = null; },
+      cleanup() { for (const s of this.signs) { if (s.alive || s.fly) { scene.remove(s.g); scene.remove(s.mk); } s.alive = false; s.fly = null; } G.check = null; },
     }),
   });
   Object.assign(INTROS, {
     fish: [['Rosie', 'Hon, my fish guy quit. Said a cat looked at him funny.'], ['Rosie', "Three bass or one catfish, fresh from Earl's dock. And don't you bring me a boot."]],
     repo: [['Nana', 'Sweetie, Gary towed my garden gnome. In the HOA golf cart.'], ['Nana', "That cart's parked at their little lot in the Estates. Bring it here. We'll call it... borrowing."], ['Nana', "Don't let them catch you. I can't afford another fine on my hip."]],
-    signs: [['Quik Stop Kid', "Yo. The HOA put up MORE signs. 'NO WHIMSY.' 'ALL HOMES WILL BE BEIGE.' One says the street is LISTENING."], ['Quik Stop Kid', "Six of 'em, at the gates and along the Estates streets. Paw 'em flat. You got three minutes before Gary's guys re-stake."]],
+    signs: [['Quik Stop Kid', "Yo. The HOA put up MORE signs. 'NO WHIMSY.' 'ALL HOMES WILL BE BEIGE.' One says the street is LISTENING."], ['Quik Stop Kid', "Six of 'em, at the gates and along the Estates streets. Paw 'em? Nah, those posts are sunk in concrete. Run 'em over with a car. You got three minutes before Gary's guys re-stake."]],
   });
   Object.assign(DONE_LINES, {
     fish: [['Rosie', "Best tuna melt in town. Don't ask what the tuna is."]],

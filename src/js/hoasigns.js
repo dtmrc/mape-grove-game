@@ -7,7 +7,7 @@
 // - Spots (signSpots): every Estates street (edges flagged sw) sampled both sides, just behind the sidewalk on the lawn
 //   edge, facing the street. A spot is dropped when anything solid is within reach of it (houses, fences, trees, mailboxes,
 //   lamps), when it sits on a driveway or another road, or when the sidewalk in front of it is blocked, so every sign can be
-//   walked up to and pawed. Spots near a node where an Estates street meets an outside road are flagged entrance.
+//   reached (2026-12-02: by car, diet: "run them over with a vehicle"; a car-wide lane from the street is checked). Spots near a node where an Estates street meets an outside road are flagged entrance.
 // - pickSigns(n): 2 entrance spots + the rest along the streets, spread out. Debug: window.__G.jobs.hoaSigns.
 import * as THREE from 'three';
 import { lambert } from './gfx.js';
@@ -215,8 +215,12 @@ export function signSpots() {
         const nx = -dz * sd, nz = dx * sd, x = A.x + dx * t + nx * off, z = A.z + dz * t + nz * off;
         if (roadGap(x, z) < 2.4) continue;                                  // in a junction, a bulb or near another street
         if (!clear(x, z, 1.1)) continue;                                    // nothing solid round the sign
-        const sx = x - nx * 1.3, sz = z - nz * 1.3;                         // where Goobles stands to paw it (the sidewalk)
+        const sx = x - nx * 1.3, sz = z - nz * 1.3;                         // the sidewalk in front of it (walkable)
         if (!clear(sx, sz, 0.5)) continue;
+        // 2026-12-02 signs are run over now: a car-wide lane from the street, through the sign and 2 m past it, must be clear
+        // (k > 0 toward the street, k < 0 past the sign onto the lawn)
+        let lane = true; for (let k = -2; k <= 4.5 && lane; k += 0.5) lane = clear(x - nx * k, z - nz * k, 1.1);
+        if (!lane) continue;
         if (drives.some((s) => segD(x, z, s) < 3.2)) continue;              // not on a driveway
         if (spots.some((p) => Math.hypot(p.x - x, p.z - z) < 7)) continue;  // one per stretch
         const gd = Math.min(...gates.map((n) => Math.hypot(n.x - x, n.z - z)));

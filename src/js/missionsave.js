@@ -69,7 +69,7 @@ const RESUME = {
         return { x: g.x, z: g.z, g: o, mk, i: g.i, yaw: g.yaw, alive: true };
       });
       m.timer = timed(s.timer); m.got = s.got | 0; m.wasHit = !!A.P.punchHit;
-      objective(`Paw the HOA lawn signs in the Estates. (${m.got}/6)`);
+      objective(`Run over the HOA signs in the Estates. (${m.got}/6)`);
     },
   },
   kids: { snap: () => ({}), note: 'Race restarted from the line.' },   // a race is only fair from the start

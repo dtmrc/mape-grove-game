@@ -21,7 +21,7 @@ const QUESTS = [
   { id: 'catch', kind: 'fishing', title: 'Catch of the Day', giver: 'Earl', where: 'Bait & Tackle', reward: 75, blurb: "Buy a rod and bait from Earl, catch a fish off the dock, cook it at the shore firepit and eat it. Earl pays for the story." },
   { id: 'fish', kind: 'side', title: 'Fish Order', giver: 'Rosie', where: "Rosie's Diner", reward: 90, blurb: "Rosie's fish guy quit. Bring her 3 bass or 1 catfish. Repeatable." },
   { id: 'repo', kind: 'side', title: 'Repo Man', giver: 'Nana', where: "Nana's lawn", reward: 120, needs: ['nana'], blurb: "Gary towed Nana's gnome. Borrow the HOA golf cart from their lot and park it at the RV. Repeatable." },
-  { id: 'signs', kind: 'side', title: 'Sign Language', giver: 'the Quik Stop Kids', where: 'the Quik Stop forecourt', reward: 150, needs: ['kids'], blurb: 'Paw six HOA lawn signs flat in the Estates within three minutes. Repeatable.' },
+  { id: 'signs', kind: 'side', title: 'Sign Language', giver: 'the Quik Stop Kids', where: 'the Quik Stop forecourt', reward: 150, needs: ['kids'], blurb: 'Run over six HOA signs in the Estates with any car within three minutes. Repeatable.' },
 ];
 const BY = Object.fromEntries(QUESTS.map((q) => [q.id, q]));
 const GROUPS = [['active', 'IN PROGRESS'], ['open', 'AVAILABLE'], ['locked', 'LOCKED'], ['done', 'DONE']];
