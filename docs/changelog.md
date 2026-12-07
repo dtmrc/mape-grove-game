@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-12-07: crashing into buildings feels real (wallcrash.js) (on main, test page only)
+- diet: "make it more realistic if i drive into a building".
+- Before: walls bounced the car back at about a third of its speed and nothing else happened.
+- Now the car crumples into the wall (6 % bounce at speed), wall friction scrubs a scrape, a glancing hit folds the car
+  round to run along the wall, the nose crushes flat and the hood buckles (per-car dent, freed with the car),
+  plaster/concrete/stud chunks and dust fly off the wall and a scuff with cracks stays on it for 5 minutes, trees drop
+  bark and leaves, glass and paint flecks come off the car, a layered crash sound, shake scales with the hit, and hard
+  hits hurt Goobles. Head-on above 90 km/h he goes through the windshield (diet chose this). Car-to-car hits dent too.
+- Damage numbers unchanged (CRASH_K). Cost: 2 draw calls for all debris and marks. QA suite 34-wallcrash, look
+  scenario tools/qa/scenarios/wallcrash-look.cjs.
+
 ## 2026-11-29: Agartha frozen over: The Long Frost (agartha.js, agartha-ice.js, agartha-deep.js, agartha-city.js)
 - diet: "agartha is kind of boring. and its less icy than in the photos", "make a fun game loop for agartha and improve
   the graphics", then "agartha should be an epic adventure".
