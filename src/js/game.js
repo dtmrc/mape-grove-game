@@ -50,6 +50,7 @@ import { makeServices } from './ems.js'; // ems: drivable fire engine / ambulanc
 import { EDGES as CP_EDGES } from './world.js'; // driving
 import { makeDynGrid } from './dyngrid.js'; // broad phase for cars + peds
 import { makeStreetLife } from './streetlife.js'; // walkers with a life: benches, chats, phone calls, reactions to Goobles
+import { makeResidents } from './residents.js'; // named townsfolk with homes, jobs and a day plan
 import { makePrewarm } from './prewarm.js'; // shaders + textures ready behind the title screen
 import { vfreeGuard } from './vfree.js';
 import { hitchEnable, hitchFrame, hitchNote } from './hitchlog.js'; // Show FPS also lists what happened in each long frame
@@ -375,6 +376,7 @@ function spawnTraffic(type) {
 // ---------------- peds ----------------
 const peds = [];
 let life = null; // streetlife.js (made after police)
+let res = null; // residents.js
 // dyngrid: cars and peds in a spatial grid, refilled at the start of each phase that moves them (updatePlayer, updateCars,
 // interactions). Every "for each car / ped near X" below asks the grid, so the cost follows what is nearby, not the totals.
 const CARG = makeDynGrid(8), PEDG = makeDynGrid(8);
@@ -968,6 +970,7 @@ function knock(p, dx, dz, force) {
 function updatePed(p, dt) {
   const u = p.mesh.userData;
   if (life && life.pedHook(p, dt)) return; // streetlife: benches, chats, reactions
+  if (res && res.pedHook(p, dt)) return; // residents: their day plan
   if (police.pedHook(p, dt)) return; // police
   p.t -= dt;
   let moving = 0;
@@ -1593,7 +1596,7 @@ function updateCars(dt) {
   if (walkers < wantW && Math.random() < dt * 0.5) spawnPed({});
   // cap the crowd (carjack victims pile up): drop far-off walkers over the cap, and cars the player left far behind
   let over = walkers - (wantW + 2);
-  if (over > 0) for (let i = 0; i < peds.length && over > 0; i++) { const p = peds[i]; if (!p.npc && p.kind === 'human' && Math.hypot(p.x - px(), p.z - pz()) > 90 && SV_.hidden(p.x, p.z, 90)) { removePed(p); over--; i--; } }
+  if (over > 0) for (let i = 0; i < peds.length && over > 0; i++) { const p = peds[i]; if (!p.npc && !p.res && p.kind === 'human' && Math.hypot(p.x - px(), p.z - pz()) > 90 && SV_.hidden(p.x, p.z, 90)) { removePed(p); over--; i--; } }
   if (cars.length > 26) for (let i = 0; i < cars.length && cars.length > 26; i++) { const c = cars[i]; if (c.driver === null && !c.role && !c.keep && c !== P.car && Math.hypot(c.x - px(), c.z - pz()) > 110 && SV_.hidden(c.x, c.z, 110)) { removeCar(c); i--; } }
 }
 
@@ -1663,6 +1666,7 @@ function frame(now) {
     TC.update(dt); // driving: signal lamps
     for (const p of peds) updatePed(p, dt);
     if (life) life.update(dt); // streetlife: bubbles, witnesses, reputation
+    if (res) res.update(dt); // residents: everyone's day, bodies near Goobles
     SCULL.sleepFar(cars, camera.far); SCULL.sleepFar(peds, camera.far); // scenecull: beyond the far plane = out of the scene graph
     interactions(dt);
     if (mission) { mission.t += dt; mission.update(dt); if (mission && mission.timer !== undefined && mission.stage !== 'car') { setStyle(hud.timer, 'display', 'block'); setText(hud.timer, `${Math.floor(mission.timer / 60)}:${String(Math.floor(mission.timer % 60)).padStart(2, '0')}`); } }
@@ -1783,6 +1787,7 @@ window.__G = { G, P, hyperborea, agartha, otters, haunted, hens, cave, fires, fi
 // police: Maple Grove PD, officers on foot, civilians who fight back (src/js/police.js, tools/police-hooks.mjs)
 const police = makePolice({ carsNear: (x, z, r) => CARG.near(x, z, r, _bCop), scene, G, P, cat, cars, peds, places, T, spawnCar, removeCar, damageCar, hurt, addHeat, addCash, toast, banner, respawn, puff, shake, Sfx, collide, blocked, roadOpts, navTarget, chaseAI, drive, exitCar, knock, attachPed, carCircles, hit, down, isTouch, camYaw: () => camYaw, px, pz, time: () => G.time, hidden: SV_.hidden });
 life = makeStreetLife({ scene, G, P, peds, places, collide, PEDG, NODES, EDGES: CP_EDGES, gun: () => police.gun }); // streetlife.js
+res = makeResidents({ G, P, peds, places, collide, spawnPed, removePed, life, indoors: () => !!(INT.inside || jail.active()) }); // residents.js
 svc = makeServices({ scene, G, P, cars, peds, places, CAR_TYPES, NODES, ADJ, spawnCar, removeCar, spawnPed, removePed, nearestNode, roadOpts, chaseAI, drive, collide, addHeat, toast, Sfx, px, pz, hidden: SV_.hidden }); // ems
 window.__G.police = police; window.__G.cat = cat; window.__G.yardcats = yardcats;
 // catshow: the Grand National Feline Classic at the gazebo (src/js/catshow.js)

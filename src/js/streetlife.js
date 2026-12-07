@@ -168,8 +168,9 @@ export function makeStreetLife(A) {
   const eligible = (p) => p.kind === 'human' && !p.npc && p.mesh.userData.legs && p.mesh.userData.arms;
   function init(p) {
     const h = G.clock;
-    p.sl = { act: null, t: 0, next: 2 + Math.random() * 10, think: Math.random() * 0.5, barkT: 0, seen: false, mem: null, spot: null, mate: null, chat: null, ci: 0,
+    p.sl = { act: null, t: 0, next: 2 + Math.random() * 10, think: Math.random() * 0.5, barkT: 0, seen: false, mem: p.slMem || null, spot: null, mate: null, chat: null, ci: 0,
       ox: 0, oz: 0, stuck: 0, look: 0, bub: null, wasDown: false, jog: false, seed: Math.random() * 10, base: p.speed };
+    if (p.res) return;   // residents.js: named townsfolk keep their own pace and plans
     if (((h > 6 && h < 9.5) || (h > 17 && h < 19)) && Math.random() < 0.3) { p.sl.jog = true; p.speed = 3 + Math.random() * 0.6; }
     else if (h >= 21 || h < 5.5) p.speed = p.sl.base * 1.25;   // hurrying home
   }
@@ -187,7 +188,7 @@ export function makeStreetLife(A) {
     if (s.mate) { const m = s.mate; s.mate = null; if (m.sl && m.sl.mate === p) { m.sl.mate = null; if (m.state === 'life') { m.sl.t = Math.min(m.sl.t, 1.2); m.sl.chat = null; } } }
     setBent(u, false); if (u.slPhone) u.slPhone.visible = false; rest(u);
     s.act = null; s.next = 6 + Math.random() * 14;
-    if (!flee && p.state === 'life') { p.state = 'walk'; p.lane = null; }
+    if (!flee && p.state === 'life') { p.state = p.res ? 'res' : 'walk'; p.lane = null; }   // residents go back to their day plan
   }
   function start(p, act, t, spot) {
     const s = p.sl;
@@ -275,9 +276,10 @@ export function makeStreetLife(A) {
     // first close look: a greeting (or a grudge)
     if (dPl < 5.5 && !s.seen) {
       s.seen = true;
-      if (s.mem === 'hit') { bark(p, L.grudge, 'angry', true); if (p.state === 'walk') { start(p, 'shake', 2); } return false; }
-      const tr = tier(), lines = tr === 'fan' ? L.hiFan : tr === 'ok' ? L.hi : tr === 'wary' ? L.hiWary : L.hiScared;
-      if (Math.random() < 0.55 && bark(p, lines, tr === 'wary' ? 'angry' : null) && p.state === 'walk' && tr !== 'wary' && Math.random() < 0.6) start(p, 'wave', 1.8);
+      if (s.mem === 'hit') { bark(p, L.grudge, 'angry', true); if (p.state === 'walk' || p.state === 'res') { start(p, 'shake', 2); } return false; }
+      const tr = tier(), own = p.res && S.greetFor && (tr === 'fan' || tr === 'ok') ? S.greetFor(p) : null;   // residents: name + what they're up to
+      const lines = own ? [own] : tr === 'fan' ? L.hiFan : tr === 'ok' ? L.hi : tr === 'wary' ? L.hiWary : L.hiScared;
+      if ((own || Math.random() < 0.55) && bark(p, lines, tr === 'wary' ? 'angry' : null, !!own) && (p.state === 'walk' || p.state === 'res') && tr !== 'wary' && Math.random() < (own ? 0.3 : 0.6)) start(p, 'wave', 1.8);
     }
     if (dPl > 14) s.seen = false;
     return false;
@@ -303,11 +305,12 @@ export function makeStreetLife(A) {
     if (Math.abs(s.look) < 1e-3) s.look = 0;
     if ((s.think -= dt) <= 0) {
       s.think = dPl < 80 ? 0.4 + Math.random() * 0.2 : 2;
-      if (dPl < 30 && (p.state === 'walk' || p.state === 'life') && react(p, dPl, dt)) return false;
-      if (p.state === 'walk' && dPl < 70 && (s.next -= s.think) <= 0 && Math.random() < 0.7) choose(p, dPl);
+      if (dPl < 30 && (p.state === 'walk' || p.state === 'life' || p.state === 'res') && react(p, dPl, dt)) return false;
+      if (p.state === 'walk' && !p.res && dPl < 70 && (s.next -= s.think) <= 0 && Math.random() < 0.7) choose(p, dPl);
       else if (p.state === 'walk' && s.next <= 0) s.next = 4;
     }
-    if (p.state === 'walk') {
+    if (p.state === 'walk' || p.state === 'res') {
+      if (p.res) return false;   // residents.js poses its own walkers (and applies s.look)
       if (s.look && !p._asleep) u.head.rotation.y = s.look;
       if (s.jog && dPl < 25 && Math.random() < dt * 0.05) bark(p, L.jog, 'quiet');
       if ((G.clock >= 21.5 || G.clock < 5) && dPl < 20 && Math.random() < dt * 0.02) bark(p, L.night, 'quiet');
@@ -414,6 +417,31 @@ export function makeStreetLife(A) {
         if (s.t <= 0) endLife(p);
         break;
       }
+      case 'stand': {   // waiting, porch, smoke break: weight shifts, looks around now and then
+        if (vis) { u.head.rotation.y = Math.sin(t * 0.45) * 0.6 * Math.max(0, Math.sin(t * 0.21)); u.arms[0].rotation.set(0.05, 0, -0.12); u.arms[1].rotation.set(0.05, 0, 0.12); u.body.position.y = Math.sin(t * 0.8) * 0.006; }
+        if (s.t <= 0) endLife(p);
+        break;
+      }
+      case 'sweep': {   // broom / hoe / hose: bent forward, arms swinging low together
+        if (vis) { const c = Math.sin(t * 3.2); if (u.torso !== u.body) u.torso.rotation.set(0.35, c * 0.15, 0); u.arms[0].rotation.set(-0.9 + c * 0.25, 0, 0.25); u.arms[1].rotation.set(-0.75 + c * 0.25, 0, -0.25); u.head.rotation.x = 0.3; }
+        if (s.t <= 0) endLife(p);
+        break;
+      }
+      case 'fix': {   // under the hood: crouched, both hands busy
+        if (vis) {
+          setBent(u, true); u.body.position.y = -0.3;
+          const [a, b] = u.slBent; a.thigh.rotation.x = -1.2; a.knee.rotation.x = 1.5; b.thigh.rotation.x = 0.3; b.knee.rotation.x = 1.7;
+          if (u.torso !== u.body) u.torso.rotation.x = 0.6; u.head.rotation.x = 0.4;
+          const c = Math.sin(t * 5) * 0.2; u.arms[0].rotation.set(-1.3 + c, 0, 0.1); u.arms[1].rotation.set(-1.4 - c, 0, -0.1);
+        }
+        if (s.t <= 0) endLife(p);
+        break;
+      }
+      case 'mail': {   // a letter held out at the mailbox
+        if (vis) { u.arms[1].rotation.set(-1.35, 0, -0.1); u.arms[0].rotation.set(-0.5, 0, 0.3); u.head.rotation.x = 0.2; }
+        if (s.t <= 0) endLife(p);
+        break;
+      }
       case 'look': {
         if (vis) { u.head.rotation.y = Math.sin(t * 1.1) * 0.9; u.arms[0].rotation.set(0, 0, 0.35); u.arms[1].rotation.set(0, 0, -0.35); }   // hands on hips
         if (dPl < 25 && Math.random() < dt * 0.3) bark(p, L.lost, 'quiet');
@@ -486,7 +514,7 @@ export function makeStreetLife(A) {
       if (byHim) { v.sl.mem = 'hit'; v.sl.seen = false; addRep(-1); }
       let n = 0;
       for (const q of PEDG.near(v.x, v.z, 16, nearBuf)) {
-        if (q === v || !eligible(q) || !q.sl || (q.state !== 'walk' && q.state !== 'life') || n > 4) continue;
+        if (q === v || !eligible(q) || !q.sl || (q.state !== 'walk' && q.state !== 'life' && q.state !== 'res') || n > 4) continue;
         n++;
         const r = Math.random();
         if (q.state === 'life') endLife(q, true);
@@ -520,7 +548,24 @@ export function makeStreetLife(A) {
     stats: () => { const c = {}; for (const p of peds) if (p.sl) { const k = p.state === 'life' ? p.sl.act : p.state; c[k] = (c[k] || 0) + 1; } return c; },
     force: (p, act, t = 8) => { if (!p.sl) init(p); if (p.state === 'life') endLife(p); if (act === 'sit') { const q = freeSpot(seats, p.x, p.z, 40); if (q) goTo(p, q.x + q.fx * 0.75, q.z + q.fz * 0.75, 'sit', t, q); return p.sl.act; }
       if (act === 'window') { const q = freeSpot(shops, p.x, p.z, 40); if (q) goTo(p, q.x, q.z, 'window', t, q); return p.sl.act; }
-      if (act === 'chat') { startChat(p); return p.sl.act; } start(p, act, t); return act; } };
+      if (act === 'chat') { startChat(p); return p.sl.act; } start(p, act, t); return act; },
+    // residents.js API: do `act` for t seconds (sit: walks to `spot` or the nearest free seat first)
+    act: (p, act, t, spot) => {
+      if (!p.sl) init(p);
+      if (p.state === 'life') endLife(p, true);
+      if (act === 'sit' || act === 'window') { const q = spot || freeSpot(act === 'sit' ? seats : shops, p.x, p.z, 25); if (!q) return null; goTo(p, act === 'sit' ? q.x + q.fx * 0.75 : q.x, act === 'sit' ? q.z + q.fz * 0.75 : q.z, act, t, q); return act; }
+      start(p, act, t); return act;
+    },
+    pairChat: (p, q) => {
+      if (!p.sl) init(p); if (!q.sl) init(q);
+      if (p.state === 'life') endLife(p, true); if (q.state === 'life') endLife(q, true);
+      const mx = (p.x + q.x) / 2, mz = (p.z + q.z) / 2, dx = q.x - p.x, dz = q.z - p.z, l = Math.hypot(dx, dz) || 1;
+      goTo(p, mx - dx / l * 0.55, mz - dz / l * 0.55, 'chat', 0); goTo(q, mx + dx / l * 0.55, mz + dz / l * 0.55, 'chat', 0);
+      p.sl.mate = q; q.sl.mate = p; p.sl.lead = true; q.sl.lead = false; p.sl.chat = q.sl.chat = pick(CHATS); p.sl.ci = q.sl.ci = 0;
+    },
+    release: (p) => { if (p.sl) { if (p.state === 'life') endLife(p, true); if (p.sl.bub) p.sl.bub.hide(); if (p.res && p.state === 'life') p.state = 'res'; } },
+    speak: (p, text, style) => { if (!p.sl) init(p); if (p.sl.barkT > 0 && style !== 'force') return false; p.sl.barkT = 6; speak(p, text, style === 'force' ? null : style); return true; },
+    seatNear: (x, z, r) => freeSpot(seats, x, z, r) };
   if (typeof window !== 'undefined') window.__LIFE = Object.assign(api, { S });
   return api;
 }

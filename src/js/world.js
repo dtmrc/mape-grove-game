@@ -1027,6 +1027,7 @@ function buildDowntown(scene, T) {
     F.geo(new THREE.CylinderGeometry(3.2, 3.2, 15, 12, 1, false, -Math.PI / 2, Math.PI).rotateZ(Math.PI / 2).scale(1, 0.35, 1), 'metal', 0xd0d0d8, 0, 2.8, 0);
     F.box(0, 1.25, 0, 15.05, 0.25, 6.45, 'plain', 0xd02a2a);
     F.bld(0, 0, 15, 6.4, 4);
+    places.diner = (([x, z]) => ({ x, z, name: "Rosie's Diner" }))(F.at(0, 4.6)); // residents.js: lunch and dinner regulars
     for (let k = 0; k < 6; k++) F.face(-6 + k * 2.2, 2.1, 3.23, 1.8, 1.1, 'storeWin', 0xfff0d8);
     F.face(6.5, 1.3, 3.23, 1.1, 2.1, 'door', 0xd02a2a);
     F.sign("ROSIE'S DINER", '#111111', '#ff4a6a', 7, 1.3, 4.4, 0, { tw: 512, th: 64, glow: true });
