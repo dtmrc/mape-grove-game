@@ -33,6 +33,15 @@ function noise(dur, vol = 0.2, lp = 1200) {
   const g = ctx.createGain(); g.gain.setValueAtTime(vol, t); g.gain.linearRampToValueAtTime(0, t + dur);   // same linear fade the old per-sound buffer had baked in
   s.connect(f); f.connect(g); g.connect(master); track(s); noiseSlice(s, t, dur);
 }
+/** a short band-passed noise burst (crunching metal), delayed by `delay` s */
+function band(dur, vol, freq, delay = 0) {
+  if (!ctx || !on || busy()) return;
+  const t = ctx.currentTime + delay;
+  const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+  f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = 2.5;
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  s.connect(f); f.connect(g); g.connect(master); track(s); noiseSlice(s, t, dur);
+}
 function wake() { if (ctx && ctx.state !== 'running') { try { ctx.resume(); } catch (e) { /* not allowed yet */ } } }
 // iOS suspends or 'interrupts' the context when the app goes to the background, a call comes in, etc.
 addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
@@ -106,7 +115,13 @@ export const Sfx = {
   swing() { noise(0.08, 0.06, 3000); },
   punch() { noise(0.12, 0.3, 700); tone(120, 0.12, 'sine', 0.2, -60); },
   hurt() { tone(300, 0.2, 'sawtooth', 0.1, -200); },
-  crash(v) { noise(0.25 + Math.min(0.3, v / 60), Math.min(0.5, 0.1 + v / 40), 900); },
+  // crash (wallcrash.js 2026-12-07): low body thud + crunching sheet metal (a few short bright bursts) + glass on hard hits
+  crash(v, glass) {
+    noise(0.25 + Math.min(0.3, v / 60), Math.min(0.5, 0.1 + v / 40), 900);
+    tone(95, 0.22 + Math.min(0.2, v / 80), 'sine', Math.min(0.35, 0.08 + v / 70), -55);
+    if (v > 6 && ctx && on) { const n = v > 14 ? 3 : 2; for (let i = 0; i < n; i++) band(0.06 + Math.random() * 0.07, Math.min(0.22, 0.05 + v / 120), 1400 + Math.random() * 1600, 0.04 + i * (0.05 + Math.random() * 0.05)); }
+    if (glass && ctx && on) for (let i = 0; i < 6; i++) tone(2600 + Math.random() * 3200, 0.05 + Math.random() * 0.12, 'triangle', 0.025, -400, 0.03 + Math.random() * 0.35);
+  },
   boom() { noise(1.2, 0.6, 400); tone(80, 0.8, 'sine', 0.4, -50); },
   door() { tone(180, 0.05, 'square', 0.08); tone(120, 0.06, 'square', 0.08, 0, 0.06); },
   horn() { tone(392, 0.35, 'square', 0.06); tone(466, 0.35, 'square', 0.05); },

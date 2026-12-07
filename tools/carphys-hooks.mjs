@@ -36,7 +36,7 @@ patch('game.js', (ins, rep) => {
   ins("  else if (blk) { want = 0; if (blk === 'player') { c.honk += dt; if (c.honk > 1.5) { c.honk = -3; Sfx.horn(c.x, c.z); } } }", "\n  want = TC.limit(c, a, want, dt); // driving: stop signs + red lights");
   rep("  if (blk === 'car' && c.wait > 3 + (c.x * 7 + c.z * 13) % 2) want = 3;", "  if (blk === 'car' && c.wait > 3 + (c.x * 7 + c.z * 13) % 2 && !TC.queued(c, a)) want = 3; // driving: no creeping into a red-light queue");
   ins('    updateCars(dt);', '\n    TC.update(dt); // driving: signal lamps');
-  ins('      c.vx *= 0.85; c.vz *= 0.85;', ' if (c.yr) c.yr *= 0.6; // driving');
+  // wall-hit yaw damping moved into wallcrash.js carWall (2026-12-07)
 });
 patch('sfx.js', (ins) => {
   ins('  isOn() { return on; },', `

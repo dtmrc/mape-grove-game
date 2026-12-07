@@ -21,6 +21,7 @@ import { makeFirestarter } from './firestarter.js';
 import { setText, setHTML, setStyle, setClass, setData } from './dom.js'; // P10: write-on-change HUD
 import { makeFishing } from './fishing.js';
 import * as BRK from './breakables.js';
+import * as WC from './wallcrash.js'; // wallcrash: car hits a building / tree: crumple, dents, debris, wall marks, windshield
 import * as DONUT from './donut.js';
 import * as PIZZA from './pizza.js'; // Pizza City interior + order counter
 import * as STORES from './storerooms.js'; // Bev's Threads + Hank's Hardware interiors
@@ -321,7 +322,7 @@ function spawnCar(type, x, z, yaw, o = {}) {
   return c;
 }
 let svc = null; // ems.js (made after police, below)
-function removeCar(c) { c._asleep = false; c.gone = true; scene.remove(c.mesh); cars.splice(cars.indexOf(c), 1); const u = c.mesh.userData; u.paint.dispose(); if (u.bar) for (const b of u.bar) b.dispose(); }
+function removeCar(c) { WC.undent(c); c._asleep = false; c.gone = true; scene.remove(c.mesh); cars.splice(cars.indexOf(c), 1); const u = c.mesh.userData; u.paint.dispose(); if (u.bar) for (const b of u.bar) b.dispose(); }
 
 // road graph helpers (world.js NODES/ADJ: a hand-laid road network, not a grid)
 let NN = NODES.length; RD.onRoads.push(() => { NN = NODES.length; }); // engine: roads are editable
@@ -821,20 +822,16 @@ function carWorld(c, dt) {
   c.x += c.vx * dt; c.z += c.vz * dt;
   if (c.driver === 'ai' && !c.bumped) return; // traffic follows the roads
   const r = c.spec.wid / 2;
-  let sx = 0, sz = 0, hitN = null;
+  let sx = 0, sz = 0, hitN = null, hx = 0, hz = 0, hc = null;
   for (const [cx, cz] of carCircles(c)) {
     BRK.carHit(c, cx, cz, r); // engine: knock over lamps + hydrants
     const q = collide(cx, cz, r, 0.5);
-    if (q.hit) { sx += q.x - cx; sz += q.z - cz; hitN = [q.nx, q.nz]; }
+    if (q.hit) { sx += q.x - cx; sz += q.z - cz; hitN = [q.nx, q.nz]; hx = q.x - q.nx * r; hz = q.z - q.nz * r; hc = q.hc; }
   }
   if (hitN) {
     c.x += sx; c.z += sz;
     const imp = c.vx * hitN[0] + c.vz * hitN[1];
-    if (imp < 0) {
-      c.vx -= hitN[0] * imp * 1.35; c.vz -= hitN[1] * imp * 1.35;
-      c.vx *= 0.85; c.vz *= 0.85; if (c.yr) c.yr *= 0.6; // driving
-      if (-imp > 5) { damageCar(c, (-imp - 4) * 2.2, true); if (c.driver === 'player') { Sfx.crash(-imp); shake(Math.min(0.6, -imp / 25)); } }
-    }
+    if (imp < 0) WC.carWall(c, hitN[0], hitN[1], hx, hz, hc, imp, damageCar); // wallcrash: crumple, spin, dents, debris, sound, shake
   }
 }
 // Crash toughness (diet 2026-11-30: "cars are a bit too fragile"): bumps into walls, props and other cars do this
@@ -1026,6 +1023,7 @@ function respawn(title, sub, at) {
   if (mission) endMission(false, '');
   if (lost) sub += ` ${lost} failed.`;
   if (P.car) exitCar();
+  WC.cancelEject(); // wallcrash
   fishing.abort(); jail.end({ quiet: true }); police.dropGun(); // no cast, cell or pistol survives a respawn
   banner(title, sub, 4, 'fail');
   G.heat = 0; G.bustT = 0; G.hp = 100; G.hideT = 0;
@@ -1041,6 +1039,7 @@ function updatePlayer(dt) {
   // a respawn, arrest or jail hand-off can zero P.down mid-tumble: stand the cat back up instead of leaving him flat
   if (P.lying && !(P.down > 0)) { P.lying = false; cat.userData.body.rotation.x = 0; }
   if (police.holdPlayer(dt)) return; // police
+  if (WC.ejectStep(dt)) return; // wallcrash: flying through the windshield
   let mx = 0, mz = 0;
   if (down('w', 'arrowup')) mz += 1;
   if (down('s', 'arrowdown')) mz -= 1;
@@ -1175,6 +1174,7 @@ function interactions(dt) {
         A.vx -= j / ma * nx; A.vz -= j / ma * nz; B.vx += j / mb * nx; B.vz += j / mb * nz; CP.spin(A, ax + nx * ra, az + nz * ra, -j / ma * nx, -j / ma * nz); CP.spin(B, bx - nx * rb, bz - nz * rb, j / mb * nx, j / mb * nz); // driving: off-centre hits spin cars
         const dmg = Math.max(0, -vrel - 3) * 2.5;
         damageCar(A, dmg, true); damageCar(B, dmg, true);
+        if (-vrel > 6) { const dd = Math.min(0.45, (-vrel - 5) * 0.022); WC.dent(A, ax + nx * ra, az + nz * ra, -nx, -nz, dd); WC.dent(B, bx - nx * rb, bz - nz * rb, nx, nz, dd); } // wallcrash: both cars crumple where they met
         for (const C of [A, B]) if (C.driver === 'ai' && -vrel > 3) { C.bumped = 1.5; }
         if ((A === P.car || B === P.car) && -vrel > 3) {
           Sfx.crash(-vrel); shake(Math.min(0.5, -vrel / 30));
@@ -1707,6 +1707,7 @@ function frame(now) {
   dash.update(); // dash
   touchDrive.update(); // touchdrive.js
   post.comp.uniforms.hurt.value = Math.max(0, post.comp.uniforms.hurt.value - dt * 1.5);
+  WC.update(dt); // wallcrash debris + wall marks
   BRK.update(dt); // breakables: before the terrain lift (moving debris would be reset by afterRender otherwise)
   TER.indoors(INT.inside);   // indoors nothing outside is drawn (camera layer 1), so nothing needs lifting onto the terrain
   dev.frame(dt); TER.beforeRender(scene, camera, P.car ? P.car.x : P.x, P.car ? P.car.z : P.z); // engine: lift onto terrain
@@ -1758,6 +1759,7 @@ const dev = makeDev({ scene, camera, canvas, renderer, G, P, cars, peds, pickups
 const INT = makeInteriors({ scene, camera, camPos, G, P, cat, pool, hemi, sun, moon, post, WM, T, places, NPC, giverMarks, nearNpc, mission: () => mission, collide, exitCar, toast, save, Sfx, isTouch, mm, mg, getDev: () => dev, setCam: (y, p) => { camYaw = y; if (p !== undefined) camPitch = p; camIdle = 0; } });
 intOn('enter', (id, group) => { PW.warm(group); hitchNote('room'); }); // prewarm: a room's textures, shaders and buffers go up in one frame behind the door fade
 BRK.init({ scene, Sfx, toast, camera, T, lights, pools, lightfx, TC, damageCar, shake }); // engine: breakables
+WC.init({ scene, puff, Sfx, shake, CP, hurt, toast, P, cat, exitCar, collide, isPlayer: (c) => c === P.car }); // wallcrash
 // firestarter: house fires (src/js/firestarter.js)
 const fires = makeFirestarter({ scene, G, P, cat, toast, banner, say, Sfx, puff, hurt, addCash, peds, places, isTouch, pool, lights, hemi, $, fishing: () => fishing });
 // meows: Goobles voice (src/js/meows.js)
