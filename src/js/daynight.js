@@ -44,7 +44,7 @@ const FRAG = `
     float rnd = h3(cell);
     float st = step(0.985, rnd) * smoothstep(0.02, 0.3, d.y);
     vec3 fp = fract(r * 150.0) - 0.5;
-    st *= smoothstep(0.32, 0.0, length(fp)) * (0.5 + 0.5 * sin(uTime * (2.0 + rnd * 4.0) + rnd * 60.0));
+    st *= smoothstep(0.46, 0.18, length(fp));   // steady, no twinkle, about 3 px at 480p (diet 2026-12-17)
     st *= 0.55 + 0.9 * fract(rnd * 71.0);
     float hide = 1.0 - min(1.0, uCover * 1.15);
     col += vec3(st) * vec3(0.9, 0.95, 1.1) * uStars * hide;
@@ -154,8 +154,8 @@ export function makeDayNight(o) {
   const C = (r, g, b) => new THREE.Color().setRGB(r, g, b);
   const LG = {
     // diet 2026-12-17: warm (rose, not yellow/brown) day, dark orange dusk, purple-blue night
-    sunNoon: C(1.0, 0.93, 0.87), sunGold: C(1.0, 0.40, 0.14),
-    skyDay: C(0.70, 0.80, 0.98), skyDusk: C(0.90, 0.52, 0.66), skyNight: C(0.40, 0.32, 0.76),
+    sunNoon: C(1.0, 0.90, 0.80), sunGold: C(1.0, 0.40, 0.14),
+    skyDay: C(0.56, 0.72, 1.0), skyDusk: C(0.90, 0.52, 0.66), skyNight: C(0.40, 0.32, 0.76),
     gndDay: C(0.46, 0.40, 0.36), gndDusk: C(0.36, 0.18, 0.24), gndNight: C(0.09, 0.05, 0.15),
     nightTop: C(0.022, 0.010, 0.060), nightHor: C(0.085, 0.040, 0.180), nightCloud: C(0.070, 0.045, 0.130),
     moon: C(0.72, 0.62, 1.0),
@@ -166,7 +166,7 @@ export function makeDayNight(o) {
     const dayK = ss(e, -0.06, 0.32);               // 0 night .. 1 full day
     const gold = ss(e, -0.04, 0.04) * (1 - ss(e, 0.06, 0.4)); // the golden hour, sun near the horizon
     sun.color.copy(LG.sunNoon).lerp(LG.sunGold, Math.min(1, gold * 1.2 + low * 0.3));
-    sun.intensity = 2.35 * ss(e, -0.03, 0.22) + gold * 0.4;
+    sun.intensity = 3.3 * ss(e, -0.03, 0.22) + gold * 0.4;   // stronger sun vs sky fill by day: real light and shade (diet 2026-12-17)
     moon.color.copy(LG.moon);
     moon.intensity = nightK * (0.16 + 0.6 * moonLit);
     // ambient: sky above, bounce below
@@ -174,7 +174,7 @@ export function makeDayNight(o) {
     hemi.color.copy(_a);
     _b.copy(LG.gndNight).lerp(LG.gndDusk, ss(e, -0.32, -0.04)).lerp(LG.gndDay, ss(e, 0.05, 0.3));
     hemi.groundColor.copy(_b);
-    hemi.intensity = 0.42 + 0.12 * moonLit + ss(e, -0.3, -0.02) * 0.2 + dayK * 0.85;
+    hemi.intensity = 0.42 + 0.12 * moonLit + ss(e, -0.3, -0.02) * 0.2 + dayK * 0.32;
     // night sky: deep navy instead of the old violet, keeping the dusk glow on the sun's side
     const nk = 1 - ss(e, -0.45, -0.2);   // full night only once the afterglow is gone
     u.uTop.value.lerp(LG.nightTop, nk * 0.85); u.uHor.value.lerp(LG.nightHor, nk * 0.85); u.uCloud.value.lerp(LG.nightCloud, nk * 0.8);
@@ -200,7 +200,7 @@ export function makeDayNight(o) {
       const phase = api.phase;
       // sun: rises due east (+x) at 06:00, highest at noon, sets west at 18:00; tilted a little south
       const th = (h - 6) / 12 * Math.PI;
-      sunDir.set(Math.cos(th), Math.sin(th), 0.38).normalize();
+      sunDir.set(Math.cos(th), Math.sin(th), 0.8).normalize();   // low southern sun: long shadows all day (diet 2026-12-17, was 0.38)
       // moon: lags the sun by its phase (full moon rises at sunset, new moon travels with the sun)
       const tm = th - phase * Math.PI * 2;
       moonDir.set(Math.cos(tm), Math.sin(tm), -0.22).normalize();

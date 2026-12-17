@@ -417,7 +417,7 @@ export function makePost(renderer) {
         for (int i=-1;i<=1;i++) for (int j=-1;j<=1;j++) { vec3 s = texture2D(t, vUv + vec2(i,j)*px*1.5).rgb; c += (s.r + s.g + s.b < 3000.0) ? min(s, vec3(64.0)) : vec3(0.0); }
         c /= 9.0; float l = dot(c, vec3(0.299,0.587,0.114));
         // by day only what is really hot glows (sun glints, lit signs); at night lamps and windows bloom freely
-        float lo = mix(1.25, 0.62, night);
+        float lo = mix(1.08, 0.62, night);
         gl_FragColor = vec4(c * smoothstep(lo, lo + 0.78, l), 1.0); }`,
   });
   const blur = new THREE.ShaderMaterial({
