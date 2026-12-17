@@ -3,6 +3,7 @@
 // advances every in-game midnight. Also draws the little 12-hour HUD clock.
 // It runs after game.js updateSky (which advances G.clock and sets the base sky colours / light levels).
 import * as THREE from 'three';
+import { CLOUD_GLSL, cloudUniforms, updateClouds } from './clouds.js'; // painted clouds
 
 const KEY = 'maple-grove-offleash-sky';
 // Real lunar cycle: the moon starts at today's real phase (from the reference new moon of
@@ -28,6 +29,7 @@ const FRAG = `
   float h3(vec3 p){ return fract(sin(dot(p, vec3(127.1,311.7,74.7))) * 43758.5453); }
   float n(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x), mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x), f.y); }
   float fbm(vec2 p){ float s=0.0,a=0.5; for(int i=0;i<4;i++){ s+=n(p)*a; p*=2.03; a*=0.5; } return s; }
+  ${CLOUD_GLSL}
   void main(){
     vec3 d = normalize(vDir);
     float y = max(d.y, 0.0);
@@ -69,11 +71,8 @@ const FRAG = `
       }
     }
     col += vec3(0.32, 0.32, 0.48) * pow(max(md, 0.0), 260.0) * uMoonGlow + vec3(0.06, 0.06, 0.1) * pow(max(md, 0.0), 24.0) * uMoonGlow;
-    // clouds, lit warm on the sun's side at dawn and dusk
-    vec2 cp = d.xz / (d.y + 0.15) * 1.6 + vec2(uTime * 0.01, 0.0);
-    float c = smoothstep(0.45 - uCover * 0.42, 0.85 - uCover * 0.3, fbm(cp)) * smoothstep(0.0, 0.25, d.y);
-    vec3 cc = uCloud + uGlow * pow(sd, 2.0) * 0.8 * (1.0 - uCover * 0.6);
-    col = mix(col, cc, c * (0.8 + uCover * 0.2));
+    // painted clouds (clouds.js): horizon cumulus banks + drifting puffs, coloured by the time of day
+    col = paintClouds(col, d, sd);
     gl_FragColor = vec4(col, 1.0);
   }`;
 
@@ -104,6 +103,7 @@ export function makeDayNight(o) {
   Object.assign(u, {
     uSunDir: { value: new THREE.Vector3(0, -1, 0) }, uGlow: { value: new THREE.Color() }, uSunCol: { value: new THREE.Color() }, uCover: u.uCover || { value: 0 },
     uStarAng: { value: 0 }, uSunVis: { value: 0 }, uMoonVis: { value: 1 }, uMoonGlow: { value: 1 },
+    ...cloudUniforms(),
   });
   sky.mesh.material.fragmentShader = FRAG; sky.mesh.material.needsUpdate = true;
 
@@ -225,6 +225,7 @@ export function makeDayNight(o) {
       sun.position.copy(sunDir).multiplyScalar(100); sun.position.y = Math.max(8, sun.position.y);
       moon.position.copy(moonDir).multiplyScalar(100); moon.position.y = Math.max(6, moon.position.y);
       grade(e, low, lit * mUp, nightK);
+      updateClouds(u, { day, e, dusk: api.look.dusk, nightK, moonLit: lit * mUp, sunDir, moonDir });
       drawHud(h, phase);
     },
   };
