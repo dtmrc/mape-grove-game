@@ -24,9 +24,14 @@ module.exports = {
       check('a music station plays when you get in a car', MUSIC.includes(r.first), r);
       // let real audio time run so the scheduler queues steps
       await S.js(async () => { while (window.__RADIO.station !== 'country') await window.QA.key('r', 1, { render: false }); });
-      const p0 = await S.js(() => window.__RADIO.engine.played);
-      for (let i = 0; i < 8; i++) { await wait(150); await S.js(() => window.QA.step(1, { render: false })); }
-      const p1 = await S.js(() => ({ played: window.__RADIO.engine.played, ctx: window.__RADIO.engine.vol.context.state }));
+      // a station may sit in the gap between two songs (DJ sting) for a few seconds: try the next station then
+      let p0 = 0, p1 = null;
+      for (let tries = 0; tries < 4 && !(p1 && p1.played > p0); tries++) {
+        if (tries) await S.js(async () => { await window.QA.key('r', 1, { render: false }); });
+        p0 = await S.js(() => window.__RADIO.engine.played);
+        for (let i = 0; i < 8; i++) { await wait(150); await S.js(() => window.QA.step(1, { render: false })); }
+        p1 = await S.js(() => ({ played: window.__RADIO.engine.played, ctx: window.__RADIO.engine.vol.context.state, st: window.__RADIO.station }));
+      }
       check('music notes get scheduled while driving', p1.ctx !== 'running' || p1.played > p0, { p0, ...p1 });
     } else {
       check('music is off for now: a car starts on AM talk and no music station is on the dial', r.first === 'talk' && !r.seen.some((s) => MUSIC.includes(s)), { cfg, ...r });

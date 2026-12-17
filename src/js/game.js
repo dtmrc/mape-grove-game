@@ -15,6 +15,7 @@ import { makeMeows } from './meows.js';
 import { makeYardCats, KEY as YARDCATS_KEY } from './yardcats.js';
 import { makeCatShow, KEY as CATSHOW_KEY } from './catshow.js'; // cat show on the town green
 import { makeRadio } from './radio.js'; // radio
+import { makeMusic } from './music.js'; // town ambient music
 import { makeDash } from './dash.js'; // dash: speedometer + radio buttons
 import { makeTouchDrive } from './touchdrive.js'; // touch driving layout
 import { makeFirestarter } from './firestarter.js';
@@ -62,7 +63,7 @@ import { makeTraffic } from './traffic.js'; // driving: stop signs + traffic lig
 import { makeSpawnView } from './spawnview.js'; // cars spawn / despawn out of sight
 import { makeOfficer } from './officer.js';
 import { waterPolys } from './ground.js';
-import { makeUI } from './ui.js'; // ui: pause menu, settings, full map
+import { makeUI, loadSettings } from './ui.js'; // ui: pause menu, settings, full map
 import './hotkeys.js'; // hotkeys: ? opens the drawn keyboard map (BINDINGS table)
 import { makeClimb } from './climb.js'; // climb: trees, wall scrambles, ledge pull-ups
 import { colliders as W_COLS } from './world.js'; // climb: test handle
@@ -1709,6 +1710,7 @@ function frame(now) {
   SV_.ready();
   sky.mesh.position.copy(camera.position);
   radio.update(dt); // radio
+  music.update(dt); // music.js
   dash.update(); // dash
   touchDrive.update(); // touchdrive.js
   post.comp.uniforms.hurt.value = Math.max(0, post.comp.uniforms.hurt.value - dt * 1.5);
@@ -1772,6 +1774,7 @@ const meows = makeMeows({ P, G });
 // yardcats: lady cats in the Estates front yards to flirt with (src/js/yardcats.js)
 const yardcats = makeYardCats({ scene, G, P, places, collide, fishing, say, toast, banner, Sfx, addCash, addHeat, hurt, puff, light: catLight, mission: () => mission, inside: () => INT.inside, px, pz });
 const radio = makeRadio({ P, G, hit, down, isTouch }); // radio: car stations + police scanner (src/js/radio.js)
+const music = makeMusic({ P, G, inside: () => INT.inside || jail.active(), town: TER.TOWN, musicOn: () => loadSettings().music }); // music.js: town day/night ambient music
 const dash = makeDash({ P, radio }); // dash: speedometer + radio on/off, volume, station (src/js/dash.js)
 const touchDrive = makeTouchDrive({ P, keys, pressed, touch, isTouch }); // touch driving layout (src/js/touchdrive.js)
 // cave: the Hollow Deep easter egg (src/js/cave.js)

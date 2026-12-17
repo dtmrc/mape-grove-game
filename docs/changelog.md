@@ -1,5 +1,50 @@
 # Changelog
 
+## 2026-12-17: town music, day and night (music.js) (on main, test page only)
+- diet: music in the town by day and by night, tracker style (small samples + note patterns, like PS1/PS2 games).
+  Mood references: night = Halftribe "Anagram" (airy ambient synths), day = Upright T-Rex Music "Buzzing Bramble"
+  (playful acoustic). Both pieces are original; only the mood and instrument palette follow the references.
+- Day "Bramble Lane": F major, 116 bpm, ukulele strums, pizzicato bass, marimba, glockenspiel bee-buzz grace notes,
+  soft flute lead, snaps, shaker, woodblock. Night "Porch Light Static": D lydian, 78 bpm, chorused pads, glass plucks
+  through a delay, sub bass, a soft half-time beat with ticks, slow swell lead, air hiss. 8-bar sections add and drop
+  layers; the song loops past its intro, and arp/strum patterns vary per pass.
+- No audio files: 16 instrument samples are synthesized at 22 kHz at load (~0.15 s), one synthesized reverb + one delay.
+  About 10-20 live voices, capped at 40. Through Sfx.audio() and its master, so mute applies.
+- Day 6 AM-7 PM, night 8 PM-5 AM, short quiet crossovers by the game clock. Fades out within 60 m past the town box,
+  silent indoors and in jail, off while the car radio plays (75 % in a car with the radio off), ducked in dialogs,
+  the pause menu and police heat. Pause > SETTINGS > Music ON/OFF. Debug: window.__MUSIC.
+- QA suite 35-music; offline renders: node tools/music/preview.cjs [secs] -> qa-out/music/{day,night}.wav.
+  Radio suite: the "notes get scheduled" check now tries the next station when one sits in its between-songs gap.
+## 2026-12-17: the Ghost of John quest, redone: "Never Enough" (hens.js, johnfate.js) (on main, test page only)
+- diet: John should not be obsessed with Goobles. He steals chickens because he sacrifices them to keep his soul at rest
+  on earth (Hell found his music too annoying, Heaven is out for obvious reasons), and it is never enough. Choices:
+  A give him all your chickens, B make the lazy demons do their job, C do nothing. The boss's look and abilities depend
+  on the choice.
+- Kept: the coop and six hens at the RV, a hen a night, the glowing feather trail, the clues (Nana, Big Ricky, boot
+  prints, 3 a.m. stakeout), the torch, the cave, the dwelling, Tuesday in the crate, the menu battle look.
+- Changed: finding John is a conversation, not a fight. He explains the sacrifices and the crack by his fire (where the
+  demons are supposed to come up and collect him), then the A / B / C choice. The dwelling no longer worships the cat:
+  bronze hens in memoriam instead of bronze cats, paintings of the hens and the sleeping demons, Heaven's rejection
+  letters and Hell's noise complaint in the chests, six new poems, the periscope watches the coop, "KEEP OUT. NO DEMONS."
+- A, Freeloader John: he takes all six hens, then every ghost week (2 game days) wants more: 3 fish, $150, $400. Pay
+  (he gets fatter, more HP), say no, or miss one (he hits harder). Either way he ends up in a recliner on your lawn.
+  Moves: GIMME (steals cash), GUILT TRIP, BELLY BUMP, SNACK BREAK. Goobles gets SAY NO (big hit, takes the cash back).
+- B, Damned John: down the crack to Hell: Intake, Sub-Basement 9. Take a number, ring Belphy awake, knock Mordo's coffee
+  off his desk so he stamps the form, sit on Supervisor Gorrb's solitaire so he signs it, hand it in. Belphy and Mordo
+  come up with you. John in hellfire and chains: CHAIN LASH, PEACE AND LOVE (a shield that ignoring breaks), a forty-
+  minute SONG, STRUGGLE. Goobles gets WAKE THE DEMONS (they hit hard for two turns, otherwise they take five).
+- C, Poltergeist John: he takes every hen that night, then wrecks a spot in town each night (Nana's porch, the Donut
+  Hole, the green), then haunts the church at night. Stretched, red-eyed, a swarm of spirit hens and flying junk: FOWL
+  SWARM, POLTERGEIST, WAIL (lose a turn), DRAIN. Goobles gets FREE A HEN (thins the swarm; with none left he takes more).
+- Endings: the demons take him in every route and the dwelling is empty after. A: your money back + $200, Nana brings six
+  new hens. B: $250, the hens come home (he never got round to most of them). C: $300 from the town, six see-through
+  ghost hens in the coop. Losing a fight wakes you at the RV (or the cave mouth) to try again.
+- Dropped: the first-meeting battle, the fish deal and its bucket, Free Tuesday (knots, Tuesday on your head), the
+  Feather Wand, John watching the RV at night. Old parts B "Unfinished Business" and C "Ghost vs. the HOA" are retired
+  behind a default-off flag (haunted.js api.oldChain); saves that earned the harmonica or the BOO summon keep them.
+  Old saves that finished the fish deal or freed Tuesday start the redone story from the top.
+- QA: suite 17-hens now walks part 1 and all three routes (26 checks); shots: tools/qa/scenarios/johnfate.cjs.
+
 ## 2026-12-07: crashing into buildings feels real (wallcrash.js) (on main, test page only)
 - diet: "make it more realistic if i drive into a building".
 - Before: walls bounced the car back at about a third of its speed and nothing else happened.
