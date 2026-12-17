@@ -1,8 +1,8 @@
 // Town ambient music, tracker style (2026-12-17). A handful of tiny instrument samples is synthesized into AudioBuffers
 // at load (no audio files, ~0 bytes in the bundle) and note patterns play them back at different rates, like a PS1/PS2
-// sequenced soundtrack. Two original pieces for the town: a playful acoustic day piece (mood reference diet gave:
-// Upright T-Rex Music "Buzzing Bramble") and an airy ambient night piece (mood reference: Halftribe "Anagram").
-// Sections add and drop layers; the piece crossfades by the game clock and fades with distance from town.
+// sequenced soundtrack. One original piece for the town at night: airy ambient (mood reference diet gave: Halftribe
+// "Anagram"). The town is quiet by day (diet removed the day piece 2026-12-17). Sections add and drop layers; the piece
+// fades in at dusk and out at dawn by the game clock, and fades with distance from town.
 // Everything plays through the game's one AudioContext (Sfx.audio()) and its master gain, so mute (M) applies.
 // Ducks under the car radio, dialogs, pause and police chases; silent indoors and away from town.
 import { Sfx, glide } from './sfx.js';
@@ -43,7 +43,7 @@ function loopTone(cyc, harm, opts = {}) {
   return { d, root: ftom(cyc), loop: true };
 }
 function drum(kind) {
-  const r = rng(kind.length * 977), n = Math.floor(SR * ({ kick: 0.45, tick: 0.03, shaker: 0.09, snap: 0.25, block: 0.12, air: 2 })[kind]), d = new Float32Array(n);
+  const r = rng(kind.length * 977), n = Math.floor(SR * ({ kick: 0.45, tick: 0.03, shaker: 0.09, snap: 0.25, air: 2 })[kind]), d = new Float32Array(n);
   let lp = 0, prev = 0;
   for (let i = 0; i < n; i++) {
     const t = i / SR, w = r() * 2 - 1;
@@ -51,7 +51,6 @@ function drum(kind) {
     else if (kind === 'tick') { d[i] = (w - prev) * Math.exp(-t * 260); prev = w; }
     else if (kind === 'shaker') { const hp = w - prev; prev = w; d[i] = hp * 0.6 * Math.min(1, t / 0.02) * Math.exp(-Math.max(0, t - 0.02) * 60); }
     else if (kind === 'snap') { lp += (w - lp) * 0.5; const hp = lp - prev; prev = lp; d[i] = hp * 1.4 * Math.exp(-t * 28) + Math.sin(2 * Math.PI * 1150 * t) * 0.25 * Math.exp(-t * 60); }
-    else if (kind === 'block') d[i] = (Math.sin(2 * Math.PI * 820 * t) + 0.5 * Math.sin(2 * Math.PI * 2240 * t) * Math.exp(-t * 40)) * Math.exp(-t * 32);
     else if (kind === 'air') { lp += (w - lp) * 0.08; d[i] = lp * 2.5; }
   }
   if (kind === 'air') { const x = Math.floor(SR * 0.2); for (let i = 0; i < x; i++) { const k = i / x; d[i] = d[i] * k + d[n - x + i] * (1 - k); } return { d: d.subarray(0, n - x), root: 60, loop: true }; }
@@ -59,17 +58,11 @@ function drum(kind) {
 }
 export function makeBank() {
   return {
-    uke: ks(mtof(60), 1.4, 0.996, 0.55, 1),
-    pizz: ks(mtof(43), 0.9, 0.985, 0.3, 2),
-    guitar: ks(mtof(48), 2.2, 0.997, 0.45, 5),
-    marimba: partials(mtof(60), 0.9, [[1, 1, 0.35], [3.9, 0.35, 0.06], [9.2, 0.08, 0.02]], 0.15),
-    glock: partials(mtof(84), 1.6, [[1, 1, 0.7], [2.76, 0.35, 0.18], [5.4, 0.15, 0.07]], 0.1),
     glass: partials(mtof(72), 2.0, [[1, 1, 0.9], [2, 0.25, 0.25], [3.01, 0.18, 0.12], [4.2, 0.06, 0.05]]),
-    flute: loopTone(523, [1, 0.22, 0.09, 0.03], { vib: 0.006, breath: 0.09 }),
     pad: loopTone(131, [1, 0.5, 0.3, 0.2, 0.12, 0.08, 0.05, 0.03], { detune: [0, 0.5, -0.5] }),
     swell: loopTone(262, [1, 0, 0.11, 0, 0.04, 0, 0.015], { detune: [0, 1] }),
     sub: loopTone(55, [1, 0.25, 0.06]),
-    kick: drum('kick'), tick: drum('tick'), shaker: drum('shaker'), snap: drum('snap'), block: drum('block'), air: drum('air'),
+    kick: drum('kick'), tick: drum('tick'), shaker: drum('shaker'), snap: drum('snap'), air: drum('air'),
   };
 }
 
@@ -130,79 +123,7 @@ const NIGHT = {
   },
 };
 
-// DAY "Bramble Lane": F major, 116 bpm, bouncy ukulele strums, pizzicato bass, marimba, glockenspiel, a soft flute
-// lead, finger snaps, shaker and woodblock. (Mood after Upright T-Rex Music's playful acoustic style; original notes.)
-const DC = {
-  F: C(41, [60, 65, 69, 72], [65, 69, 72, 77, 81]), CE: C(40, [60, 64, 67, 72], [64, 67, 72, 76, 79]),
-  C: C(36, [60, 64, 67, 72], [64, 67, 72, 76, 79]), Dm: C(38, [62, 65, 69, 74], [62, 65, 69, 74, 77]),
-  Bb: C(34, [62, 65, 70, 74], [62, 65, 70, 74, 77]), Am: C(33, [60, 64, 69, 72], [64, 69, 72, 76, 81]),
-  Gm: C(43, [62, 67, 70, 74], [62, 67, 70, 74, 79]), FA: C(45, [60, 65, 69, 72], [65, 69, 72, 77, 81]),
-};
-const DAY = {
-  id: 'day', bpm: 116, swing: 0.12, mix: 0.8, rev: 0.22, dly: 0.18, dlySteps: 3,
-  ch: {
-    uke: { s: 'uke', g: 0.19, rev: 0.4, pan: -0.25, r: 0.15 }, pizz: { s: 'pizz', g: 0.54, rev: 0.2, r: 0.1 },
-    marimba: { s: 'marimba', g: 0.25, rev: 0.5, pan: 0.3, r: 0.2 }, glock: { s: 'glock', g: 0.11, rev: 0.8, dly: 0.8, pan: 0.35, r: 0.5 },
-    lead: { s: 'flute', g: 0.14, rev: 0.7, dly: 0.35, pan: -0.05, a: 0.04, r: 0.12 },
-    kick: { s: 'kick', g: 0.2, rev: 0.1 }, snap: { s: 'snap', g: 0.44, rev: 0.5, pan: 0.15 },
-    shaker: { s: 'shaker', g: 0.3, rev: 0.3, pan: 0.35 }, block: { s: 'block', g: 0.135, rev: 0.5, pan: -0.4 },
-  },
-  prog: { A: ['F', 'CE', 'Dm', 'Bb', 'F', 'C', ['Bb', 'C'], 'F'], B: ['Bb', 'C', 'Am', 'Dm', 'Gm', 'C', ['FA', 'Bb'], 'C'] },
-  chords: DC,
-  mel: {
-    A: M([[[0, 'C5', 2], [2, 'F5', 2], [4, 'A5', 4], [8, 'G5', 2], [10, 'A5', 2], [12, 'C6', 4]],
-      [[0, 'Bb5', 4], [4, 'A5', 2], [6, 'G5', 6], [12, 'E5', 4]],
-      [[0, 'F5', 2], [2, 'E5', 2], [4, 'D5', 4], [8, 'A5', 4], [12, 'F5', 4]],
-      [[0, 'D5', 6], [6, 'F5', 2], [8, 'Bb5', 8]],
-      [[0, 'A5', 2], [2, 'Bb5', 2], [4, 'C6', 4], [8, 'A5', 2], [10, 'F5', 2], [12, 'C6', 4]],
-      [[0, 'E6', 4], [4, 'D6', 2], [6, 'C6', 6], [12, 'G5', 4]],
-      [[0, 'Bb5', 4], [4, 'D6', 4], [8, 'C6', 4], [12, 'E5', 4]],
-      [[0, 'F5', 10]]]),
-    B: M([[[0, 'D6', 4], [4, 'C6', 2], [6, 'Bb5', 2], [8, 'F5', 8]],
-      [[0, 'E5', 2], [2, 'G5', 2], [4, 'C6', 4], [8, 'Bb5', 2], [10, 'A5', 2], [12, 'G5', 4]],
-      [[0, 'A5', 6], [6, 'C6', 2], [8, 'E6', 8]],
-      [[0, 'D6', 4], [4, 'A5', 4], [8, 'F5', 4], [12, 'D5', 4]],
-      [[0, 'Bb5', 2], [2, 'A5', 2], [4, 'G5', 4], [8, 'D5', 4], [12, 'G5', 4]],
-      [[0, 'E5', 4], [4, 'G5', 4], [8, 'Bb5', 4], [12, 'C6', 4]],
-      [[0, 'A5', 4], [4, 'C6', 4], [8, 'D6', 4], [12, 'D6', 2], [14, 'C6', 2]],
-      [[0, 'C6', 8], [8, 'G5', 4], [12, 'E5', 4]]]),
-  },
-  form: [['A', 'uke pizz'], ['A', 'uke pizz marimba lite'], ['A', 'uke pizz perc lead'], ['B', 'uke pizz perc lead glock'],
-    ['A', 'uke pizz lite marmel'], ['B', 'uke pizz perc glock marimba']],
-  loop: 1,
-  bar(ctx) {
-    const { sec, bi, chord, chords, r, ev, has } = ctx;
-    if (has('uke')) {   // strum: [step, down?, notes]; a down-strum plays low to high 14 ms apart, an up-strum the top three high to low
-      const pat = sec.pass % 2 ? [[0, 1], [3, 0], [6, 1], [8, 1], [10, 0], [11, 0], [14, 0]] : [[0, 1], [3, 0], [6, 1], [8, 1], [11, 0], [14, 0]];
-      for (const [s, dn] of pat) {
-        const c = chords[s < 8 ? 0 : chords.length - 1], ns = dn ? c.chord : c.chord.slice(1).reverse();
-        ns.forEach((m, j) => ev('uke', s + j * 0.11, m, dn ? 3 : 2, (dn ? 0.9 : 0.6) * (0.85 + r() * 0.15)));
-      }
-    }
-    if (has('pizz')) {
-      const a = chords[0], b = chords[chords.length - 1];
-      ev('pizz', 0, a.bass, 3, 1); ev('pizz', 6, a.bass + 7, 2, 0.75);
-      ev('pizz', 8, b.bass + (b === a ? 12 : 0), 3, 0.9); if (r() < 0.7) ev('pizz', 14, b.bass + 7, 2, 0.6);
-    }
-    if (has('marimba')) for (let k = 0; k < 8; k++) { if (r() < 0.2) continue; const c = chords[k < 4 ? 0 : chords.length - 1]; ev('marimba', k * 2, c.pool[[0, 2, 1, 3, 2, 4, 3, 1][k]], 2, 0.6 + r() * 0.3); }
-    if (has('lite') || has('perc')) {
-      for (let s = 0; s < 16; s++) ev('shaker', s, 60, 1, (s % 4 === 2 ? 1 : s % 2 ? 0.45 : 0.7) * (0.7 + r() * 0.3));
-      ev('snap', 4, 60, 1, 0.9); ev('snap', 12, 60, 1, 0.9);
-    }
-    if (has('perc')) {
-      ev('kick', 0, 60, 1, 1); ev('kick', 8, 60, 1, 0.8); if (r() < 0.35) ev('kick', 10, 60, 1, 0.5);
-      if (bi % 2 === 1) ev('block', 14, 60, 1, 0.8); if (bi === 7) { ev('block', 13, 67, 1, 0.6); ev('block', 15, 72, 1, 0.7); }
-    }
-    if (has('lead')) for (const [s, m, l] of DAY.mel[sec.prog][bi]) ev('lead', s, m, l, 0.8 + r() * 0.2);
-    if (has('marmel')) for (const [s, m, l] of DAY.mel.A[bi]) { ev('marimba', s, m, l, 0.95); if (l >= 4) ev('marimba', s + 1, m, 1, 0.45); }   // tremolo-ish repeat on long notes
-    if (has('glock')) {   // little bee-buzz grace notes and answers in the gaps of the melody
-      const top = chords[chords.length - 1].pool;
-      if (bi % 2 === 1) { ev('glock', 12, top[4], 1, 0.6); ev('glock', 12.5, top[3], 1, 0.5); ev('glock', 13, top[4], 1, 0.6); ev('glock', 14, top[2], 2, 0.8); }
-      else if (r() < 0.5) ev('glock', 10, top[3], 2, 0.6);
-    }
-  },
-};
-export const PIECES = { day: DAY, night: NIGHT };
+export const PIECES = { night: NIGHT };   // the day piece "Bramble Lane" was removed 2026-12-17 (diet); it is in git history (8797feb)
 
 // ---------------------------------------------------------------- engine (also runs in an OfflineAudioContext) ----
 export function makeMusicEngine(ctx, out, opts = {}) {
@@ -235,9 +156,9 @@ export function makeMusicEngine(ctx, out, opts = {}) {
       if (c.dly) { const s = ctx.createGain(); s.gain.value = c.dly; last.connect(s); s.connect(ds); }
       ch[k] = { ...c, node: g };
     }
-    return { P, out, ch, q: [], on: false, w: 0, bar: 0, t0: 0, next: 0, r: rng((opts.seed || 1) * 7 + (P.id === 'day' ? 1 : 2)) };
+    return { P, out, ch, q: [], on: false, w: 0, bar: 0, t0: 0, next: 0, r: rng((opts.seed || 1) * 7 + 2) };
   }
-  const st = { day: makeState(DAY), night: makeState(NIGHT) }; E.pieces = st;
+  const st = { night: makeState(NIGHT) }; E.pieces = st;
 
   function play(S, k, t, m, dur, vel) {
     const c = S.ch[k]; if (!c) return;
@@ -266,7 +187,7 @@ export function makeMusicEngine(ctx, out, opts = {}) {
     };
     P.bar({ sec, bi, chord: chords[0], chords, r: S.r, ev, has: (x) => L.includes(x) });
   }
-  /** call often (every frame): w = { day: 0..1, night: 0..1 } target weights; schedules bars ~0.4 s ahead */
+  /** call often (every frame): w = { night: 0..1 } target weights; schedules bars ~0.4 s ahead */
   E.pump = (now, w) => {
     for (const id in st) {
       const S = st[id], tw = Math.max(0, Math.min(1, w[id] || 0));
@@ -288,11 +209,9 @@ export function makeMusicEngine(ctx, out, opts = {}) {
 
 // ---------------------------------------------------------------- in-game controller ----
 const ramp = (x, a, b) => Math.max(0, Math.min(1, (x - a) / (b - a)));
-/** day / night weights for an hour 0..24: day 6-19, night 20-5, a short quiet crossover at dawn and dusk */
+/** night piece weight for an hour 0..24: on from 8 PM to 5 AM, fading in from 7:30 and out by 5:30; quiet by day */
 export function pieceWeights(h) {
-  const day = ramp(h, 5.6, 6.6) * (1 - ramp(h, 18.8, 19.6));
-  const night = Math.max(ramp(h, 19.6, 20.4), 1 - ramp(h, 4.8, 5.6));
-  return { day, night };
+  return { night: Math.max(ramp(h, 19.6, 20.4), 1 - ramp(h, 4.8, 5.6)) };
 }
 /** town = { x0, x1, z0, z1 } (terrain.js TOWN); musicOn() = the pause menu's Music setting */
 export function makeMusic({ P, G, inside, town, musicOn }) {
@@ -300,8 +219,8 @@ export function makeMusic({ P, G, inside, town, musicOn }) {
   let eng = null, want = true, cfgT = 0, level = 0;
   const base = 0.75;   // music under everything else: about 8 dB below the car radio
   const api = {
-    engine: null, level: 0, weights: { day: 0, night: 0 }, why: '',
-    get piece() { const w = api.weights; return w.day > w.night ? (w.day > 0 ? 'day' : null) : (w.night > 0 ? 'night' : null); },
+    engine: null, level: 0, weights: { night: 0 }, why: '',
+    get piece() { return api.weights.night > 0 ? 'night' : null; },
     update(dt) {
       if (!MUSIC_ENABLED) return;
       if ((cfgT -= dt || 0.016) <= 0) { cfgT = 1; want = !musicOn || musicOn() !== false; }
@@ -324,7 +243,7 @@ export function makeMusic({ P, G, inside, town, musicOn }) {
       if (ctx.state === 'running') glide(eng.vol.gain, level, now, 0.6);
       const w = pieceWeights(G.clock ?? 12), on = f > 0.001 || eng.vol.gain.value > 0.002;
       api.weights = w; api.level = level; api.why = why;
-      eng.pump(now, on && ctx.state === 'running' ? w : { day: 0, night: 0 });
+      eng.pump(now, on && ctx.state === 'running' ? w : { night: 0 });
     },
   };
   window.__MUSIC = api;

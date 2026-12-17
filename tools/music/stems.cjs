@@ -4,7 +4,7 @@ const esbuild = require('esbuild'), { chromium } = require('playwright');
 (async () => {
   const js = esbuild.buildSync({ entryPoints: [__dirname + '/../../src/js/music.js'], bundle: true, write: false, format: 'iife', globalName: 'MU', logLevel: 'silent' }).outputFiles[0].text;
   const b = await chromium.launch(); const p = await b.newPage(); await p.setContent('<html></html>'); await p.addScriptTag({ content: js });
-  for (const id of ['day', 'night']) {
+  for (const id of ['night']) {
 
     const names = await p.evaluate((id) => Object.keys(MU.PIECES[id].ch), id);
     const out = [];

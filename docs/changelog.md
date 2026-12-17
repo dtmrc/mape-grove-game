@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-17: day music removed (music.js)
+- diet: "i hate the day track. get rid of it". The day piece "Bramble Lane" and its six day-only samples are gone
+  (in git history at 8797feb). The town is quiet by day; the night piece still fades in from 7:30 PM and out by 5:30 AM.
+  Suite 35-music now checks the night piece and silence at noon.
+
 ## 2026-12-17: town music, day and night (music.js) (on main, test page only)
 - diet: music in the town by day and by night, tracker style (small samples + note patterns, like PS1/PS2 games).
   Mood references: night = Halftribe "Anagram" (airy ambient synths), day = Upright T-Rex Music "Buzzing Bramble"

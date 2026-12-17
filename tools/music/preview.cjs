@@ -9,11 +9,11 @@ const { chromium } = require('playwright');
   const js = esbuild.buildSync({ entryPoints: [path.join(__dirname, '../../src/js/music.js')], bundle: true, write: false, format: 'iife', globalName: 'MU' }).outputFiles[0].text;
   const b = await chromium.launch(); const p = await b.newPage();
   await p.setContent('<html><body></body></html>'); await p.addScriptTag({ content: js });
-  for (const id of ['day', 'night']) {
+  for (const id of ['night']) {
     const r = await p.evaluate(async ([id, secs]) => {
       const sr = 32000, ctx = new OfflineAudioContext(2, sr * secs, sr);
       const t0 = performance.now(), e = MU.makeMusicEngine(ctx, ctx.destination, { seed: 1, vol: 0.75 * 0.6 });   // music level x Sfx master
-      const bankMs = performance.now() - t0, w = { day: id === 'day' ? 1 : 0, night: id === 'night' ? 1 : 0 };
+      const bankMs = performance.now() - t0, w = { [id]: 1 };
       e.pump(0, w);   // then pump at render time (suspend/resume) so finished voices free their slots like in the game
       for (let t = 0.25; t < secs; t += 0.25) ctx.suspend(t).then(() => { e.pump(t, w); ctx.resume(); });
       const buf = await ctx.startRendering(), L = buf.getChannelData(0), R = buf.getChannelData(1);
