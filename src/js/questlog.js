@@ -233,6 +233,8 @@ export const quests = {
   track: (id) => setTrack(id, true),
   list: () => QUESTS.map((q) => ({ id: q.id, title: q.title, status: status(q), tracked: S.track === q.id, step: guide(q).obj })),
   view: () => S.view,
+  /** What the objective line says right now: { title, text, sub } (phone.js). */
+  hud: () => S.hud || null,
   /** The target the HUD shows: the tracked quest's, or the game's own G.check. */
   check() { if (!A) return null; return S.view ? S.view.check : A.G.check; },
   /** Keys: before ui.update every frame. */
@@ -254,6 +256,7 @@ export const quests = {
     autoTrack();
     const v = S.view = computeView();
     const title = v ? v.title : nativeTitle(), text = v ? v.obj : A.G.objRaw, sub = v ? v.sub || '' : '';
+    S.hud = { title, text, sub };   // phone.js shows it
     setText(objTitle, text ? title.toUpperCase() : ''); setStyle(objTitle, 'display', text && title ? 'block' : 'none');
     setText(objText, text || '');
     setText(objSub, text ? sub : ''); setStyle(objSub, 'display', text && sub ? 'block' : 'none');

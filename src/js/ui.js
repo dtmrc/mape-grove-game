@@ -1,4 +1,4 @@
-// Pause menu (Esc / Start / the ⏸ touch button), settings, controls help and the full-town map (Tab / Back / MAP).
+// Pause menu (Esc / Start / the ⏸ touch button), settings, controls help and the full-town map (N / Back / MAP).
 // game.js creates it once (makeUI) and ticks ui.update(dt) every frame BEFORE the simulation step, so a pause
 // takes effect the same frame. All input arrives through the shared keys/pressed sets (keyboard, touch buttons
 // and gamepad.js all feed those) and the menu deletes the keys it consumes, so nothing leaks into the game.
@@ -42,7 +42,7 @@ export function makeUI(o) {
   // ---------- DOM ----------
   const pause = document.createElement('div'); pause.id = 'pause'; document.body.appendChild(pause);
   const bigmap = document.createElement('div'); bigmap.id = 'bigmap';
-  bigmap.innerHTML = `<div class="card"><h1>MAPLE GROVE</h1><canvas></canvas><div class="legend">${LEGEND.map(([c, l]) => `<span><i style="background:${c}"></i>${l}</span>`).join('')}</div><div class="mkhint"></div><div class="item" data-a="close">CLOSE</div><div class="hint">${isTouch ? '' : 'Tab or Esc closes'}</div></div>`;
+  bigmap.innerHTML = `<div class="card"><h1>MAPLE GROVE</h1><canvas></canvas><div class="legend">${LEGEND.map(([c, l]) => `<span><i style="background:${c}"></i>${l}</span>`).join('')}</div><div class="mkhint"></div><div class="item" data-a="close">CLOSE</div><div class="hint">${isTouch ? '' : 'N or Esc closes'}</div></div>`;
   document.body.appendChild(bigmap);
   const mcv = bigmap.querySelector('canvas'), mctx = mcv.getContext('2d');
   for (const el of [pause, bigmap]) el.addEventListener('pointerdown', (e) => e.stopPropagation());
@@ -187,15 +187,15 @@ export function makeUI(o) {
       }
       if (M.map) {
         drawBig();
-        // a Tab tap toggles the map, a Tab hold (wall clock, not the capped frame dt) closes it on release
-        if (hit('tab', 'escape', 'q') || (M.tabHold && !keys.has('tab') && performance.now() - M.mapT > 450)) setMap(false);
-        if (!keys.has('tab')) M.tabHold = false;
+        // an N tap toggles the map, an N hold (wall clock, not the capped frame dt) closes it on release
+        if (hit('n', 'tab', 'escape', 'q') || (M.tabHold && !keys.has('n') && performance.now() - M.mapT > 450)) setMap(false);
+        if (!keys.has('n')) M.tabHold = false;
         if (hit('c', 'delete', 'backspace') && G.mark && setMark) { setMark(null); Sfx.blip(330); markHint(); }
-        eat('tab', 'escape', 'q', 'c', 'delete', 'backspace');
+        eat('n', 'tab', 'escape', 'q', 'c', 'delete', 'backspace');
         return;
       }
       if (hit('escape') && !bagOpen() && !(dev && dev().editing)) { setPaused(true); eat('escape'); }
-      else if (hit('tab') && !bagOpen() && !(dev && dev().editing)) { setMap(true); M.mapT = performance.now(); M.tabHold = true; eat('tab'); }
+      else if (hit('n') && !bagOpen() && !(dev && dev().editing)) { setMap(true); M.mapT = performance.now(); M.tabHold = true; eat('n'); } // Tab is the phone (phone.js) since 2026-12-17
     },
   };
 }

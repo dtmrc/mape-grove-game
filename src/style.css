@@ -29,7 +29,7 @@ html, body {
 #minimap { position: absolute; left: 16px; bottom: 16px; width: 150px; height: 150px; image-rendering: pixelated; }
 #timer { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); font-size: 36px; display: none; }
 #objective {
-  position: absolute; bottom: 24px; left: 50%; transform: translateX(-50%); max-width: min(640px, calc(100% - 360px));
+  position: absolute; top: 62px; left: 50%; transform: translateX(-50%); max-width: min(640px, calc(100% - 360px)); /* top, never the bottom: it only flashes on a new step (phone.js) */
   font-size: 24px; text-align: center; display: none; line-height: 1.1;
 }
 #prompt { position: absolute; top: 58%; left: 50%; transform: translateX(-50%); font-size: 24px; color: var(--gold); display: none; }
@@ -294,3 +294,17 @@ body.touch.driving #radiocap { font-size: 17px !important; }
   body.touch.driving #menubtns { left: var(--pad-l); right: auto; bottom: calc(var(--pad-b) + 122px); justify-content: flex-start; }
   body.touch.driving #prompt, body.touch.driving #radiocap, body.touch.driving #radio { left: calc(var(--pad-l) + 234px); right: calc(var(--btn-r) + 268px); }
 }
+/* ---- Goobles' phone (src/js/phone.js, 2026-12-17): pulled up with T / PHONE, the game keeps running.
+   Portrait: between the clock panel and the PAUSE/MAP/PHONE row, left of the BAG/GUN/dash column.
+   Wide: top centre between the minimap and the clock panel, above the prompt line; in a car it starts right of
+   the PAUSE/MAP/PHONE row and the dash (speed + radio buttons, under the minimap) steps aside while the phone is up. */
+body.touch #phone { width: auto; height: auto; min-height: 0; left: calc(16px + var(--sa-l)); right: calc(var(--btn-r) + 80px); top: calc(var(--sa-t) + 172px); bottom: calc(var(--pad-b) + 214px); }
+body.touch.driving #phone { bottom: calc(var(--pad-b) + 236px); }
+@media (min-width: 600px) {
+  body.touch #phone { left: calc(160px + var(--sa-l)); right: calc(264px + var(--sa-r)); top: calc(12px + var(--sa-t)); bottom: calc(var(--btn-b) + 100px); max-width: 420px; }
+  body.touch.driving #phone { left: calc(240px + var(--sa-l)); bottom: calc(var(--btn-b) + 130px); }
+
+}
+@media (max-width: 420px), (max-height: 420px) { body.touch #phone { padding: 12px 6px 9px; border-radius: 16px; } body.touch #phone .body { font-size: 16px; } body.touch #phone .now span { font-size: 17px; } }
+/* while the phone is up the optional buttons beside it step aside: ♪ / BOO (portrait: above the stick) and the dash */
+body.touch.phoneup #dash, body.touch.phoneup #harmbtn, body.touch.phoneup #boobtn { display: none !important; }

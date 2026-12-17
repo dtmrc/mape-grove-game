@@ -441,6 +441,20 @@ body.touch:not(.titled) #bagbtn.has { display: block; }
     },
     prompt() { if (S.bagOpen) return ''; if (F.st === 'bite') return 'E! HOOK IT!'; if (F.st !== 'idle' || S.skin) return ''; const a = action(); return a ? a.p : ''; },
     menuOpen() { return !!S.bagOpen; },
+    // phone.js BAG tab: the bag's usable rows (eat, toss, wear, stitch), and run one by its label as if picked in the BAG menu
+    bagRows() { return items('bag').filter((it) => it.id !== 'close' && !it.dim); },
+    useBagRow(label) {
+      if (S.bagOpen || G.dialog || F.st !== 'idle' || S.skin || S.eat > 0) return false;
+      const list = items('bag'), i = list.findIndex((it) => it.label === label && !it.dim); if (i < 0) return false;
+      cur = list; S.sel = i; S.bagOpen = 'phone'; pick(); if (S.bagOpen === 'phone') S.bagOpen = null; ui.style.display = 'none'; return true;
+    },
+    // phone.js BAG tab: the bag's usable rows (eat, toss, wear, stitch), and run one by its label as if picked in the BAG menu
+    bagRows() { return items('bag').filter((it) => it.id !== 'close' && !it.dim); },
+    useBagRow(label) {
+      if (S.bagOpen || G.dialog || F.st !== 'idle' || S.skin || S.eat > 0) return false;
+      const list = items('bag'), i = list.findIndex((it) => it.label === label && !it.dim); if (i < 0) return false;
+      cur = list; S.sel = i; S.bagOpen = 'phone'; pick(); if (S.bagOpen === 'phone') S.bagOpen = null; ui.style.display = 'none'; return true;
+    },
     close() { if (S.bagOpen) closeMenu(); },   // yardcats: a menu owner closes it before its dialog
     // drop whatever the cat was doing (a respawn, an arrest): cast, fight, landing, cooking, skinning, eating, menus
     abort() {

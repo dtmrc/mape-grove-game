@@ -39,6 +39,7 @@ import { makeHoaStory, HOA_KEY } from './hoastory.js'; // HOA war chapter 1: Tyr
 import { makeOddJobs, ODDJOBS_KEY } from './oddjobs.js'; // odd jobs board: paid shifts
 import * as MSAVE from './missionsave.js'; // missionsave: missions survive a page reload
 import { quests } from './questlog.js'; // quests: quest log + tracked quest (L)
+import { makePhone } from './phone.js'; // phone: T / PHONE button, live tasks + bag while you keep moving
 import * as RD from './roads.js';
 import * as TER from './terrain.js';
 import { makeDev } from './devtools.js';
@@ -1648,7 +1649,7 @@ function frame(now) {
   if ((houseTexT -= dt) <= 0) { houseTexT = 0.4; updateHouseTex(P.car ? P.car.x : P.x, P.car ? P.car.z : P.z); }
   autoRes(now); fpsHud();
   if (hit('m')) { const on = Sfx.toggle(); window.__pdMute = !on; toast(on ? 'Sound on' : 'Sound off'); }
-  gamepad.update(dt); quests.input(); ui.update(dt); // ui: gamepad -> keys/touch, then pause menu / map (may set G.paused)
+  gamepad.update(dt); quests.input(); phone.input(); ui.update(dt); // ui: gamepad -> keys/touch, then pause menu / map (may set G.paused)
   if (!G.dialog && fishing.menuOpen()) { fishing.menuInput(); dt = 0; }
   if (!!G.dialog !== document.body.classList.contains('talking')) document.body.classList.toggle('talking', !!G.dialog); // touch: controls step aside for the dialog box
   if (G.dialog) {
@@ -1716,7 +1717,7 @@ function frame(now) {
   TER.indoors(INT.inside);   // indoors nothing outside is drawn (camera layer 1), so nothing needs lifting onto the terrain
   dev.frame(dt); TER.beforeRender(scene, camera, P.car ? P.car.x : P.x, P.car ? P.car.z : P.z); // engine: lift onto terrain
   sunShadow.update(dt, P.car ? P.car.x : P.x, P.car ? P.car.z : P.z);
-  quests.swapIn(); post.render(scene, camera, G.time); quests.swapOut(); // quests: HUD + beacon follow the tracked quest
+  quests.swapIn(); phone.update(dt); post.render(scene, camera, G.time); quests.swapOut(); // quests: HUD + beacon follow the tracked quest; phone: live tasks + bag
   TER.afterRender(); dev.after();
   updateWaypoint();
   // HUD
@@ -1822,6 +1823,7 @@ const ui = makeUI({ G, P, keys, pressed, touch, hit, fx, mapImg, MAP_HALF, place
 const gamepad = makeGamepad({ keys, pressed, touch, P, ui, toast, look: (dx, dy) => { camYaw -= dx; camPitch = Math.max(-0.15, Math.min(1.1, camPitch + dy * lookInv)); camIdle = 0; } });
 window.__G.ui = ui; window.__G.gamepad = gamepad;
 quests.init({ G, P, hit, pressed, hud, checkMark, giverMarks, fishing, jail, ui, Sfx, toast, isTouch, px, pz, mission: () => mission, dev: () => dev }); window.__G.quests = quests; // quests
+const phone = makePhone({ G, P, quests, ui, keys, hit, pressed, isTouch, Sfx, toast, hud, fishing, wardrobe: WARD, fires: () => fires, police: () => police, haunted: () => haunted }); window.__G.phone = phone; // phone
 Object.assign(window.__G, { makeFig: { human: makeHuman, raccoon: makeRaccoon }, dyn: { cars: CARG, peds: PEDG }, scull: SCULL, prewarm: PW, houseTexState, houseTex: HOUSE_TEX, spawnCar, removeCar, districtAt, hurt, addCash, px, pz }); // devcheats: dev-build handles
 
 // P17: pre-warm the shader programs that would otherwise compile mid-game (first officer, HP bar, muzzle flash, tracer,

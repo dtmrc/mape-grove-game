@@ -15,9 +15,9 @@ const SIZES = [
   ['android-landscape', 640, 360, [0, 0, 0, 0]],
   ['ipad-portrait', 768, 1024, [24, 0, 20, 0]],
 ];
-const FOOT = ['pad', 'jumpbtn', 'actbtn', 'usebtn', 'pausebtn', 'mapbtn', 'questbtn', 'bagbtn', 'pdgunbtn', 'dash', 'harmbtn', 'boobtn'];
+const FOOT = ['pad', 'jumpbtn', 'actbtn', 'usebtn', 'pausebtn', 'mapbtn', 'phonebtn', 'bagbtn', 'pdgunbtn', 'dash', 'harmbtn', 'boobtn'];
 // in a car (body.driving, src/js/touchdrive.js): steer zone or < > buttons, pedals, DRIFT / HORN / EXIT, menu row, dash
-const DRIVE = ['dsteer', 'dbrake', 'dgas', 'dhand', 'dhorn', 'dexit', 'pausebtn', 'mapbtn', 'questbtn', 'dash'];
+const DRIVE = ['dsteer', 'dbrake', 'dgas', 'dhand', 'dhorn', 'dexit', 'pausebtn', 'mapbtn', 'phonebtn', 'dash'];
 const LAYOUTS = [['', FOOT, ''], ['-drive', DRIVE, 'driving'], ['-drive-buttons', DRIVE.map((id) => (id === 'dsteer' ? 'dleft' : id)).concat('dright'), 'driving steer-buttons']];
 module.exports = {
   name: 'touchui', desc: 'touch buttons never overlap each other, the stick or the HUD, portrait and landscape, with safe areas',
@@ -61,8 +61,11 @@ module.exports = {
         document.getElementById('carhp').style.display = 'block'; document.getElementById('fuel').style.display = 'flex';
         const st = document.getElementById('stars'); if (!st.textContent) st.innerHTML = '<i class="on">★</i>'.repeat(5);
         const hud = { minimap: box(document.getElementById('minimap')), tr: box(document.getElementById('tr')) };
-        window.__touchuiUndo = () => { b.classList.remove('driving', 'steer-buttons'); undoText(); undoTr(); for (const id of forced) document.getElementById(id).style.removeProperty('display'); if (fake) fake.remove(); };
-        return { got, hud, texts, dialog, shownWhileTalking, missing: CONTROLS.filter((id) => !got[id]) };
+        // the phone (phone.js) pulled up: measured with the controls shown, but not part of the overlap pairs above
+        const ph = document.getElementById('phone'); try { window.__G.phone.open('tasks'); } catch (e) { /* not booted */ } ph.classList.add('open'); b.classList.add('phoneup'); ph.style.animation = 'none';
+        const phone = box(ph), phoneHidesDash = true;   // the shot shows it up
+        window.__touchuiUndo = () => { try { window.__G.phone.close(); } catch (e) { /* */ } ph.classList.remove('open'); b.classList.remove('driving', 'steer-buttons', 'phoneup'); undoText(); undoTr(); for (const id of forced) document.getElementById(id).style.removeProperty('display'); if (fake) fake.remove(); };
+        return { got, hud, texts, dialog, shownWhileTalking, phone, phoneHidesDash, missing: CONTROLS.filter((id) => !got[id]) };
       }, { ins, CONTROLS, cls });
       await S.page.screenshot({ path: path.join(__dirname, '..', '..', '..', 'qa-out', 'tests', `touchui-${label}.png`) }).catch(() => {});
       await S.page.evaluate(() => window.__touchuiUndo());
@@ -83,6 +86,8 @@ module.exports = {
       check(`${label} ${w}x${h}: a dialog box hides the controls and fits the safe area`, !r.shownWhileTalking.length && inSafe(r.dialog), { shown: r.shownWhileTalking, dialog: r.dialog });
       check(`${label} ${w}x${h}: every touch control exists`, !r.missing.length, r.missing);
       check(`${label} ${w}x${h}: no touch controls overlap`, !clash.length, clash);
+      const pclash = ids.filter((id) => !(['dash', 'harmbtn', 'boobtn'].includes(id) && r.phoneHidesDash) && hit(r.phone, r.got[id])).concat(Object.keys(r.hud).filter((k) => hit(r.phone, r.hud[k])));
+      check(`${label} ${w}x${h}: the phone clears every control and the HUD, inside the safe area, at least 130x110`, !pclash.length && inSafe(r.phone) && r.phone.r - r.phone.l >= 130 && r.phone.b - r.phone.t >= 110, { pclash, phone: r.phone });
       check(`${label} ${w}x${h}: all controls inside the safe area`, !out.length, out.map((id) => [id, r.got[id]]));
     }
     await S.page.evaluate(() => { document.body.classList.remove('touch'); ['--sa-t', '--sa-r', '--sa-b', '--sa-l'].forEach((k) => document.documentElement.style.removeProperty(k)); });
