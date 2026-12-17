@@ -63,7 +63,6 @@ export const BINDINGS = [
   { g: 'scope', k: 'E / Esc / Backspace', does: 'step back' },
   { g: 'game', k: '?', does: 'this keyboard map', t: 'every key, drawn', title: 1 },
   { g: 'game', k: 'M', does: 'sound on / off', t: 'sound on / off' },
-  { g: 'game', k: 'P', does: 'render resolution', t: 'render resolution' },
   { g: 'game', k: 'O', does: 'change the weather', when: weatherOn },
   { g: 'dev', k: 'Backquote', does: 'time-of-day menu' },
   { g: 'dev', k: 'F2', does: 'dev panel' },

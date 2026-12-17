@@ -21,7 +21,7 @@ export const litPct = (p) => Math.round((1 - Math.cos(p * Math.PI * 2)) / 2 * 10
 export const PHASES = ['New Moon', 'Waxing Crescent', 'First Quarter', 'Waxing Gibbous', 'Full Moon', 'Waning Gibbous', 'Last Quarter', 'Waning Crescent'];
 
 const FRAG = `
-  uniform vec3 uTop, uHor, uCloud, uMoon, uSunDir, uGlow;
+  uniform vec3 uTop, uHor, uCloud, uMoon, uSunDir, uGlow, uSunCol;
   uniform float uStars, uTime, uCover, uStarAng, uSunVis, uMoonVis, uMoonGlow, uSun;
   varying vec3 vDir;
   float h(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }
@@ -49,7 +49,7 @@ const FRAG = `
     float hide = 1.0 - min(1.0, uCover * 1.15);
     col += vec3(st) * vec3(0.9, 0.95, 1.1) * uStars * hide;
     // sun disc
-    col += vec3(1.6, 1.4, 1.1) * smoothstep(0.99935, 0.99965, sd) * uSunVis * (1.0 - uCover * 0.9);
+    col = mix(col, uSunCol + col * 0.25, smoothstep(0.99905, 0.99945, sd) * uSunVis * (1.0 - uCover * 0.9));   // bigger, and dark orange low in the sky
     // moon: a lit sphere, so its phase comes from where the sun is
     float md = dot(d, uMoon);
     const float R = 0.055;
@@ -102,7 +102,7 @@ export function makeDayNight(o) {
   // swap in our sky shader; keep the existing uniforms object so game.js keeps writing the base colours
   const u = sky.u;
   Object.assign(u, {
-    uSunDir: { value: new THREE.Vector3(0, -1, 0) }, uGlow: { value: new THREE.Color() }, uCover: u.uCover || { value: 0 },
+    uSunDir: { value: new THREE.Vector3(0, -1, 0) }, uGlow: { value: new THREE.Color() }, uSunCol: { value: new THREE.Color() }, uCover: u.uCover || { value: 0 },
     uStarAng: { value: 0 }, uSunVis: { value: 0 }, uMoonVis: { value: 1 }, uMoonGlow: { value: 1 },
   });
   sky.mesh.material.fragmentShader = FRAG; sky.mesh.material.needsUpdate = true;
@@ -153,11 +153,12 @@ export function makeDayNight(o) {
   // sun's height, so noon is crisp, the golden hour really glows, and night is a readable moonlit blue (not purple mud).
   const C = (r, g, b) => new THREE.Color().setRGB(r, g, b);
   const LG = {
-    sunNoon: C(1.0, 0.95, 0.86), sunGold: C(1.0, 0.52, 0.24),
-    skyDay: C(0.70, 0.80, 0.98), skyDusk: C(0.86, 0.62, 0.62), skyNight: C(0.30, 0.38, 0.66),
-    gndDay: C(0.42, 0.42, 0.30), gndDusk: C(0.30, 0.22, 0.20), gndNight: C(0.06, 0.07, 0.12),
-    nightTop: C(0.004, 0.008, 0.026), nightHor: C(0.03, 0.05, 0.11), nightCloud: C(0.035, 0.045, 0.08),
-    moon: C(0.62, 0.70, 1.0),
+    // diet 2026-12-17: warm (rose, not yellow/brown) day, dark orange dusk, purple-blue night
+    sunNoon: C(1.0, 0.93, 0.87), sunGold: C(1.0, 0.40, 0.14),
+    skyDay: C(0.70, 0.80, 0.98), skyDusk: C(0.90, 0.52, 0.66), skyNight: C(0.40, 0.32, 0.76),
+    gndDay: C(0.46, 0.40, 0.36), gndDusk: C(0.36, 0.18, 0.24), gndNight: C(0.09, 0.05, 0.15),
+    nightTop: C(0.022, 0.010, 0.060), nightHor: C(0.085, 0.040, 0.180), nightCloud: C(0.070, 0.045, 0.130),
+    moon: C(0.72, 0.62, 1.0),
   };
   const _a = new THREE.Color(), _b = new THREE.Color();
   const ss = THREE.MathUtils.smoothstep;
@@ -184,13 +185,14 @@ export function makeDayNight(o) {
     }
   }
 
-  const sunDir = new THREE.Vector3(), moonDir = new THREE.Vector3(), warm = new THREE.Color(), pale = new THREE.Color(0xffe8c8);
+  const sunDir = new THREE.Vector3(), moonDir = new THREE.Vector3(), warm = new THREE.Color(), pale = new THREE.Color(0xffe8c8), SUN_DUSK = new THREE.Color().setRGB(1.4, 0.36, 0.03);
   const api = {
     get day() { return day; },
     get phase() { const p = (anchor + (day - 1 + G.clock / 24) / LUNAR_DAYS) % 1; return p < 0 ? p + 1 : p; },
     setDay(d) { day = Math.max(1, d | 0); persist(); lastMin = -1; lastIcon = -1; },
     jump(h) { lastClock = h; lastMin = -1; },
     sunDir, moonDir,
+    look: { day: 1, dusk: 0, night: 0 },   // gfx.js outdoor grade (game.js copies it to the post pass)
     update(nightK) {
       const h = G.clock;
       if (h < lastClock - 12) { day++; persist(); }
@@ -209,7 +211,11 @@ export function makeDayNight(o) {
       // glow colour: deep orange-pink at the horizon, fading to a faint pale haze high in the sky
       const low = 1 - THREE.MathUtils.smoothstep(e, 0.0, 0.45);
       const k = THREE.MathUtils.smoothstep(e, -0.22, 0.0);
-      warm.setRGB(1.0, 0.42, 0.18).lerp(pale, 1 - low);
+      warm.setRGB(1.0, 0.30, 0.10).lerp(pale, 1 - low);
+      u.uSunCol.value.setRGB(1.6, 1.4, 1.1).lerp(SUN_DUSK, Math.min(1, low * 1.4));
+      api.look.dusk = THREE.MathUtils.smoothstep(e, -0.22, -0.01) * (1 - THREE.MathUtils.smoothstep(e, 0.05, 0.3));
+      api.look.day = THREE.MathUtils.smoothstep(e, 0.05, 0.3);
+      api.look.night = nightK * (1 - api.look.dusk * 0.6);
       u.uGlow.value.copy(warm).multiplyScalar(k * (0.25 + low * 0.85));
       const lit = (1 - Math.cos(phase * Math.PI * 2)) / 2;          // illuminated fraction
       const mUp = THREE.MathUtils.smoothstep(moonDir.y, -0.05, 0.08);

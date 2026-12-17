@@ -430,8 +430,8 @@ export function makePost(renderer) {
         gl_FragColor = vec4(c, 1.0); }`,
   });
   const comp = new THREE.ShaderMaterial({
-    uniforms: { t: { value: null }, b: { value: null }, time: { value: 0 }, res: { value: new THREE.Vector2() }, night: { value: 1 }, hurt: { value: 0 }, crt: { value: 0 }, sharp: { value: 0.35 } }, vertexShader: vs,
-    fragmentShader: `uniform sampler2D t, b; uniform float time, night, hurt, crt, sharp; uniform vec2 res; varying vec2 vUv;
+    uniforms: { t: { value: null }, b: { value: null }, time: { value: 0 }, res: { value: new THREE.Vector2() }, night: { value: 1 }, hurt: { value: 0 }, crt: { value: 0 }, sharp: { value: 0.35 }, look: { value: new THREE.Vector3() } }, vertexShader: vs,
+    fragmentShader: `uniform sampler2D t, b; uniform float time, night, hurt, crt, sharp; uniform vec2 res; uniform vec3 look; varying vec2 vUv;
       float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)) + time*7.0) * 43758.5453); }
       void main(){
         vec2 uv = vUv, px = 1.0 / res;
@@ -456,6 +456,13 @@ export function makePost(renderer) {
         c = mix(vec3(dot(c, vec3(0.299,0.587,0.114))), c, 1.1 + 0.1 * day);
         c += vec3(-0.004, 0.0, 0.016) * (1.0 - l) * (0.5 + night);
         c += vec3(0.012, 0.006, -0.008) * l * day;
+        // outdoor look (diet 2026-12-17), look = (day, dusk, night), all 0 indoors (game.js):
+        // day warm without a brown or yellow cast, dusk red-orange with magenta shadows, night blue/purple with lamps kept warm
+        float lm = dot(c, vec3(0.299,0.587,0.114));
+        c += (vec3(0.036, 0.014, -0.002) * lm + vec3(-0.008, -0.002, 0.010) * (1.0 - lm)) * look.x;
+        c = mix(c, c * vec3(1.14, 0.93, 0.80) + vec3(0.020, -0.004, 0.022) * (1.0 - lm), look.y * 0.6);
+        vec3 nite = mix(c, vec3(lm) * vec3(0.80, 0.70, 1.25), 0.45) + vec3(0.022, 0.004, 0.050) * (1.0 - lm);
+        c = mix(c, mix(nite, c, smoothstep(0.38, 0.85, lm)), look.z);
         // vignette (+ scanlines and grain with the CRT filter)
         float v = smoothstep(1.05, 0.35, length((uv - 0.5) * vec2(1.1, 1.0)));
         c *= mix(mix(0.84, 0.62, crt), 1.0, v);

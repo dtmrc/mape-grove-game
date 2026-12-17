@@ -28,8 +28,8 @@ export function makeUI(o) {
   // ---------- apply persisted settings ----------
   if (Sfx.isOn() !== !!S.sound) Sfx.toggle();
   fx.mute(!S.sound); window.__pdMute = !S.sound;
-  if (S.res !== getRes() || S.resManual) setRes(S.res, !!S.resManual);
-  gfx.aa?.(!!S.aa); gfx.crt?.(!!S.crt); if (S.fps) gfx.fps?.(true); if (!S.shadows) gfx.shadows?.(false);
+  // render height and smooth edges are fixed (480p, no AA) since 2026-12-17: old saved choices are ignored
+  S.res = getRes(); gfx.crt?.(!!S.crt); if (S.fps) gfx.fps?.(true); if (!S.shadows) gfx.shadows?.(false);
   fx.setWeather(!!S.weather);
   setInvert(!!S.invert);
   function markDev() {
@@ -66,8 +66,6 @@ export function makeUI(o) {
   const SETTINGS = [
     { k: 'sound', label: 'Sound', vals: [true, false], text: (v) => (v ? 'ON' : 'OFF') },
     { k: 'music', label: 'Music', vals: [true, false], text: (v) => (v ? 'ON' : 'OFF') }, // music.js
-    { k: 'res', label: 'Render height', vals: RES.map((_, i) => i), text: (v) => `${RES[v]}p` },
-    { k: 'aa', label: 'Smooth edges', vals: [true, false], text: (v) => (v ? 'ON' : 'OFF') },
     { k: 'shadows', label: 'Shadows', vals: [true, false], text: (v) => (v ? 'ON' : 'OFF') },
     { k: 'crt', label: 'CRT filter', vals: [false, true], text: (v) => (v ? 'ON' : 'OFF') },
     { k: 'fps', label: 'Show FPS', vals: [false, true], text: (v) => (v ? 'ON' : 'OFF') },
@@ -94,8 +92,7 @@ export function makeUI(o) {
     const s = SETTINGS.find((x) => x.k === k), i = s.vals.indexOf(S[k]), v = s.vals[(i + dir + s.vals.length) % s.vals.length];
     S[k] = v; save(); Sfx.blip(660);
     if (k === 'sound') { if (Sfx.isOn() !== v) Sfx.toggle(); fx.mute(!v); window.__pdMute = !v; }
-    if (k === 'res') { S.resManual = true; save(); setRes(v, true); }
-    if (k === 'aa' || k === 'crt' || k === 'shadows' || k === 'fps') gfx[k]?.(v);
+    if (k === 'crt' || k === 'shadows' || k === 'fps') gfx[k]?.(v);
     if (k === 'weather') fx.setWeather(v);
     if (k === 'invert') setInvert(v);
     if (k === 'steer') window.__TD?.setMode(v); // touchdrive.js
@@ -172,7 +169,7 @@ export function makeUI(o) {
     togglePause() { if (!titled()) setPaused(!M.open); },
     toggleMap() { if (!titled()) setMap(!M.map); },
     update(dt) {
-      // keep the file in step with the P (resolution) and M (sound) hotkeys
+      // keep the file in step with the M (sound) hotkey
       if (getRes() !== S.res) { S.res = getRes(); save(); }
       if (Sfx.isOn() !== !!S.sound) { S.sound = Sfx.isOn(); window.__pdMute = !S.sound; save(); }
       if (titled()) return;

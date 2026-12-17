@@ -81,12 +81,12 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPrefer
 renderer.setPixelRatio(1);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 const RES = [360, 480, 720, 1080];
-// sharp by default: 720p on phones, up to 1080p on a big screen. If the device can't hold the frame rate the game
-// steps the height down by itself (see autoRes in the frame loop) unless the player picked a height by hand.
-let resIdx = window.QA ? 1 : matchMedia('(pointer: coarse)').matches || innerHeight * devicePixelRatio < 1000 ? 2 : 3;   // (the headless test tool stays at 480p: software GL)
-let resManual = false;
+// diet 2026-12-17: the PS1/PS2 look renders at a fixed 480p with no edge smoothing (no player setting, no auto step).
+// The other heights stay only for QA comparison shots (window.__G.setRes).
+let resIdx = 1;
+let resManual = true;
 const post = makePost(renderer);
-post.setAA(true);
+post.setAA(false);
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(62, 1, 0.1, 190);
 scene.fog = new THREE.Fog(0x3a2a5a, 30, 165);
@@ -1333,8 +1333,8 @@ function updateLights(dt) {
   for (const f of flameSprites) { f.scale.set(0.7 + Math.random() * 0.2, 1.1 + Math.random() * 0.35, 1); }
 }
 const SKY = [ // hour, top, horizon, clouds
-  [0, 0x07061a, 0x2a1f48, 0x1e1838], [4.5, 0x0a0a24, 0x2a2450, 0x201c40], [6.2, 0x30406a, 0xe08a68, 0x8a6a7a], [8, 0x3f78c0, 0xb8d0e0, 0xf0f0f4],
-  [16.5, 0x3f78c0, 0xc0d4e2, 0xf0f0f4], [18.8, 0x2e3a78, 0xf08a5a, 0xc07070], [20.2, 0x120e30, 0x4a2e62, 0x2e2448], [24, 0x07061a, 0x2a1f48, 0x1e1838],
+  [0, 0x0c0828, 0x3a2662, 0x2a2048], [4.5, 0x0e0a2c, 0x3a2a60, 0x2a2048], [6.2, 0x4a3478, 0xf07a50, 0xc06a78], [8, 0x3f78c0, 0xc0d2e4, 0xf6f0f0],
+  [16.5, 0x3f78c0, 0xc8d6e4, 0xf6f0f0], [17.4, 0x6a5a98, 0xf0a868, 0xf0c0a8], [18.2, 0x7a2448, 0xf86a20, 0xe86a50], [18.9, 0x3a1850, 0xc0402a, 0x8a3050], [20.2, 0x1a1040, 0x5a2e72, 0x3a2a58], [24, 0x0c0828, 0x3a2662, 0x2a2048],
 ];
 const _c1 = new THREE.Color(), _c2 = new THREE.Color();
 var isNight = null, clockShown = -1, starsShown = -1;
@@ -1645,7 +1645,6 @@ function frame(now) {
   let dt = Math.min(0.05, (now - last) / 1000); last = now;
   hitchFrame(document.hidden || G.paused);
   if (document.hidden) return;
-  if (hit('p')) { resIdx = (resIdx + 1) % RES.length; resManual = true; resize(); toast(`Render height ${RES[resIdx]}p`); }
   PW.tick(dt); // prewarm: a few ms of uploads per frame until everything is on the GPU
   if ((houseTexT -= dt) <= 0) { houseTexT = 0.4; updateHouseTex(P.car ? P.car.x : P.x, P.car ? P.car.z : P.z); }
   autoRes(now); fpsHud();
@@ -1716,6 +1715,7 @@ function frame(now) {
   post.comp.uniforms.hurt.value = Math.max(0, post.comp.uniforms.hurt.value - dt * 1.5);
   WC.update(dt); // wallcrash debris + wall marks
   BRK.update(dt); // breakables: before the terrain lift (moving debris would be reset by afterRender otherwise)
+  { const L = fx.dn.look, o = INT.inside || jail.active() ? 0 : 1; post.comp.uniforms.look.value.set(L.day * o, L.dusk * o, L.night * o); } // outdoor look: daynight.js + gfx.js
   TER.indoors(INT.inside);   // indoors nothing outside is drawn (camera layer 1), so nothing needs lifting onto the terrain
   dev.frame(dt); TER.beforeRender(scene, camera, P.car ? P.car.x : P.x, P.car ? P.car.z : P.z); // engine: lift onto terrain
   sunShadow.update(dt, P.car ? P.car.x : P.x, P.car ? P.car.z : P.z);
