@@ -1,8 +1,10 @@
 // "The Hollow Deep" easter egg for Maple Grove: Off Leash (2026-11-26, diet's idea).
 // Hidden in the far west of Hollow Woods: a cave mouth in a rock face with a torch on a post. Take the torch, go in, follow
 // a winding tunnel down (a depth gauge counts it), climb down a very long rope, and arrive 1,940 m under the woods in the
-// dwelling of a ghost: the Ghost of John, a gentle, chicken-stealing, slightly too devoted haunter of Goobles. Campfire,
-// portraits of himself, cave paintings, chests of every kind, bronze cats, poems about watching the cat sleep.
+// dwelling of a ghost: the Ghost of John, a chicken-stealing soul with no address (2026-12-17 redo: Hell sent him back over
+// his music, Heaven was never an option, and only a sacrifice keeps him from fraying; see hens.js and johnfate.js).
+// Campfire with a circle of feathers and a glowing crack, portraits of himself, cave paintings of the hens and the lazy
+// demons, chests of every kind, bronze hens in memoriam, poems about a soul that is never at rest.
 //
 // Rooms go through interiors.js (registerRoom; rendered on layer 1 far off the map), so collisions, camera, saves and
 // exits work like every other interior. The cave door is closed (no marker) until the torch is in Goobles' paw.
@@ -161,9 +163,9 @@ function cavePaintingTex(which) {
     const hen = (x, y) => { g.strokeStyle = ochre; g.beginPath(); g.ellipse(x, y, 7, 5, 0, 0, 7); g.stroke(); g.beginPath(); g.moveTo(x + 6, y - 3); g.lineTo(x + 9, y - 9); g.lineTo(x + 12, y - 7); g.stroke(); g.beginPath(); g.moveTo(x - 2, y + 5); g.lineTo(x - 3, y + 10); g.moveTo(x + 2, y + 5); g.lineTo(x + 3, y + 10); g.stroke(); };
     const text = (t, x, y, sz = 12, c = ochre) => { g.fillStyle = c; g.font = `bold ${sz}px monospace`; g.fillText(t, x, y); };
     if (which === 'west') {
-      ghost(34, 50, 1.3); cat(78, 52, 1.1);
-      g.strokeStyle = ochre; g.beginPath(); g.moveTo(48, 64); g.lineTo(70, 66); g.stroke();   // holding paws (he wishes)
-      text('ME + CAT', 22, 104, 13); text('(HE DOESNT KNOW)', 100, 104, 9);
+      ghost(34, 50, 1.3); hen(70, 70); hen(84, 62);
+      g.strokeStyle = 'rgba(200,40,20,0.9)'; g.beginPath(); g.moveTo(58, 86); g.lineTo(66, 92); g.lineTo(74, 88); g.lineTo(84, 96); g.lineTo(96, 90); g.stroke();   // the crack, in red
+      text('1 HEN = 1 NIGHT', 14, 104, 12); text('(NOT ENOUGH)', 120, 104, 9);
       g.strokeStyle = coal; g.strokeRect(124, 40, 44, 24); g.beginPath(); g.arc(134, 68, 4, 0, 7); g.stroke(); g.beginPath(); g.arc(158, 68, 4, 0, 7); g.stroke(); text('RV', 138, 57, 11, coal);
       for (let k = 0; k < 4; k++) hen(186 + (k % 2) * 22, 34 + ((k / 2) | 0) * 26);
       g.strokeStyle = ochre; for (let k = 0; k < 17; k++) { g.beginPath(); const x = 182 + (k % 6) * 11 + (k % 5 === 4 ? 0 : 0); g.moveTo(x, 84); g.lineTo(x + (k % 5 === 4 ? -40 : 0), 98); g.stroke(); }
@@ -173,10 +175,11 @@ function cavePaintingTex(which) {
       g.fillStyle = 'rgba(230,226,210,0.8)'; g.beginPath(); g.arc(60, 30, 18, 0, 7); g.fill(); g.fillStyle = 'rgba(0,0,0,0)';
       g.globalCompositeOperation = 'destination-out'; g.beginPath(); g.arc(70, 24, 16, 0, 7); g.fill(); g.globalCompositeOperation = 'source-over';
       for (let k = 0; k < 14; k++) { g.fillStyle = chalk; g.fillRect(rr() * 250 | 0, rr() * 50 | 0, 2, 2); }
-      cat(150, 70, 1.4, true); ghost(210, 52, 1.1);
-      g.strokeStyle = coal; g.lineWidth = 2; g.beginPath(); g.moveTo(196, 46); g.lineTo(170, 62); g.stroke();
-      text('z', 176, 44, 14, chalk); text('z', 186, 34, 11, chalk);
-      text('HE IS SO PEACEFUL', 98, 106, 12);
+      ghost(150, 46, 1.1);
+      const imp = (x, y) => { g.strokeStyle = 'rgba(200,40,20,0.9)'; g.beginPath(); g.ellipse(x, y + 6, 10, 6, 0, 0, 7); g.stroke(); g.beginPath(); g.arc(x + 9, y, 5, 0, 7); g.stroke(); g.beginPath(); g.moveTo(x + 6, y - 4); g.lineTo(x + 5, y - 10); g.moveTo(x + 12, y - 4); g.lineTo(x + 13, y - 10); g.stroke(); };
+      imp(196, 86); imp(228, 90); text('z', 216, 74, 14, chalk); text('z', 238, 66, 11, chalk);
+      g.strokeStyle = 'rgba(200,40,20,0.9)'; g.beginPath(); g.moveTo(130, 96); g.lineTo(150, 88); g.lineTo(166, 98); g.stroke();
+      text('THEY NEVER COME UP', 70, 108, 12);
       for (let k = 0; k < 5; k++) { g.fillStyle = 'rgba(176,84,40,0.7)'; const x = 12 + k * 15, y = 70 + (k % 2) * 8; g.beginPath(); g.ellipse(x, y, 5, 7, 0, 0, 7); g.fill(); for (let f = 0; f < 4; f++) g.fillRect(x - 5 + f * 3, y - 12, 2, 5); }   // paw / hand prints
     }
   }, true);
@@ -239,20 +242,31 @@ function catHead(parent, y, s = 1, sleepy = false, chewed = true) {
   for (const sgn of [-1, 1]) M(box(0.045, sleepy ? 0.008 : 0.022, 0.01), eye, sgn * 0.045, 0.01, 0.087, h);
   return h;
 }
-export function bronzeBust(parent, x, z, ry, s = 1, plinthH = 0.9) {
+/** A bronze hen's head (comb, beak, wattle): the dwelling's statues are a memorial to the hens, not the cat. */
+function henHead(parent, y, s = 1, sleepy = false) {
+  const h = new THREE.Group(); h.position.y = y; h.scale.setScalar(s); parent.add(h);
+  const hg = new THREE.IcosahedronGeometry(0.1, 0); hg.scale(0.85, 1.05, 1.15); M(hg, bronze(), 0, 0, 0, h);
+  for (let k = 0; k < 3; k++) M(box(0.025, 0.06 - k * 0.012, 0.035), bronze(), 0, 0.1 - k * 0.006, 0.045 - k * 0.035, h);   // comb
+  const beak = M(new THREE.ConeGeometry(0.03, 0.08, 4), bronze(), 0, -0.005, 0.12, h); beak.rotation.x = Math.PI / 2;
+  M(box(0.03, 0.06, 0.03), bronze(), 0, -0.08, 0.08, h);   // wattle
+  const eye = basic({ color: 0x3a2408 });
+  for (const sgn of [-1, 1]) M(box(0.01, sleepy ? 0.006 : 0.02, 0.02), eye, sgn * 0.086, 0.02, 0.04, h);
+  return h;
+}
+export function bronzeBust(parent, x, z, ry, s = 1, plinthH = 0.9, hen = false) {
   const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = ry; parent.add(g);
   if (plinthH > 0) { M(box(0.46 * s, plinthH, 0.46 * s), stone(), 0, plinthH / 2, 0, g); M(box(0.54 * s, 0.06, 0.54 * s), stone(), 0, plinthH, 0, g); }
   const top = plinthH + 0.03;
   M(cyl(0.16 * s, 0.2 * s, 0.13 * s, 6), bronze(), 0, top + 0.065 * s, 0, g);
   M(cyl(0.075 * s, 0.09 * s, 0.08 * s, 6), bronze(), 0, top + 0.17 * s, 0, g);
-  catHead(g, top + 0.3 * s, s);
+  if (hen) henHead(g, top + 0.3 * s, s * 1.2); else catHead(g, top + 0.3 * s, s);
   return g;
 }
 function bronzeAsleep(parent, x, z, ry) {
   const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = ry; parent.add(g);
   M(box(1.0, 0.32, 0.66), stone(), 0, 0.16, 0, g);
   M(rockGeo(0.26, 1.45, 0.6, 0.95), bronze(), -0.04, 0.47, 0, g);
-  const h = catHead(g, 0.5, 0.95, true); h.position.x = 0.3; h.position.z = 0.06; h.rotation.y = 0.5; h.rotation.z = -0.35;
+  const h = henHead(g, 0.62, 1.1, true); h.position.x = 0.42; h.position.z = 0.02; h.rotation.y = Math.PI / 2;
   const tl = M(new THREE.TorusGeometry(0.26, 0.035, 4, 9, Math.PI * 1.1), bronze(), -0.02, 0.36, 0.05, g); tl.rotation.x = Math.PI / 2;
   return g;
 }
@@ -260,7 +274,7 @@ function bronzeIgnoring(parent, x, z, ry) {   // sitting, back turned to whoever
   const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = ry; parent.add(g);
   M(box(0.6, 0.5, 0.6), stone(), 0, 0.25, 0, g);
   M(cyl(0.12, 0.22, 0.44, 6), bronze(), 0, 0.72, 0, g);
-  const h = catHead(g, 1.05, 1.05); h.rotation.y = 0.2;
+  const h = henHead(g, 1.05, 1.2); h.rotation.y = 0.2;
   const tl = M(cyl(0.03, 0.04, 0.42, 4), bronze(), 0.08, 0.53, -0.22, g); tl.rotation.x = Math.PI / 2.4; tl.rotation.z = 0.4;
   return g;
 }
@@ -304,7 +318,7 @@ function makeChest(kind, T) {
     const m = lambert({ color: 0x5a2a5a }); M(box(W, H, D), m, 0, H / 2, 0, g); lidArch(m); band(gold); band(gold, true);
   } else if (kind === 'toy') {
     const m = lambert({ color: 0x4a8ac0 }); M(box(W, H, D), m, 0, H / 2, 0, g); lidBox(lambert({ color: 0xe8c040 }), 0.08);
-    const p = M(new THREE.PlaneGeometry(0.6, 0.18), basic({ map: fitSign('=^.^=  =^.^=', '#4a8ac0', '#ffffff', 160, 40), transparent: true }), 0, H * 0.5, D / 2 + 0.006, g);
+    const p = M(new THREE.PlaneGeometry(0.6, 0.18), basic({ map: fitSign('RUBBER HENS', '#4a8ac0', '#ffffff', 160, 40), transparent: true }), 0, H * 0.5, D / 2 + 0.006, g);
   }
   g.userData = { lid, open: 0, want: 0, W, D, H };
   return g;
@@ -313,58 +327,54 @@ const T2 = () => textures();
 
 // ------------------------------------------------------------------ writing ------------------------------------------------------------------
 const POEMS = {
-  poem1: { title: 'Ode To The Cat, Asleep', lines: [
-    'Little white loaf on the RV bed,',
-    'ears like two tents, a sigh in your head.',
-    'I float by the window. I hover. I stare.',
-    'You twitch at a dream. I pretend I\'m not there.'] },
-  poem2: { title: 'Haiku For The Cat (No. 31)', lines: [
-    'Yellow lantern eyes.',
-    'They look right through me, like I',
-    'am already gone.'] },
+  poem1: { title: 'Noise Complaint', lines: [
+    'They didn\'t mind the fire. They didn\'t mind the screams.',
+    'They minded the humming. The harmonies. The dreams.',
+    'So they sent me back up with a note and a shove:',
+    '"Not down here, either. Try the people above."'] },
+  poem2: { title: 'Haiku For The Gate (No. 31)', lines: [
+    'Pearly, gold, and shut.',
+    'I wrote that there was no heaven.',
+    'Heaven read it, too.'] },
   poem3: { title: 'Confession (Hens)', lines: [
     'I took the brown one Tuesday,',
     'the speckled one on Friday.',
-    'I told myself: you\'re a ghost, ghosts don\'t get hungry.',
-    'Ghosts get hungry.',
-    'Forgive me, little cat. Forgive me, little hens.',
-    'Mostly the hens.'] },
+    'Each one buys a night of quiet. Just a night.',
+    'Then my edges start to fray again',
+    'and I can hear the wind go through me.',
+    'Forgive me, little hens. I keep a list of your names.'] },
   poem4: { title: 'Untitled (Bronze)', lines: [
-    'I cast you in bronze so you would stay still.',
-    'You would hate it.',
-    'You would sit on it.'] },
-  poem5: { title: 'To Be Read At My Next Haunting', lines: [
-    'Some ghosts want vengeance. Some ghosts want rest.',
-    'I want to be ignored by a cat. He does it the best.',
-    'He looks through me like weather, like I\'m not even here,',
-    'the nicest thing anyone\'s done in forty-odd years.'] },
+    'I cast them in bronze so somebody would stay.',
+    'They don\'t.',
+    'Nobody stays.'] },
+  poem5: { title: 'The Ledger', lines: [
+    'One hen, one night. Two hens, two.',
+    'A goose, three nights. A goat, I never knew.',
+    'I\'ve done the sums on every wall, in every shade of coal,',
+    'and they all come out the same: it never fills the hole.'] },
   poem6: { title: 'Carved In The Stone', lines: [
     'HERE HAUNTS JOHN.',
-    'HE IS NOT A STALKER.',
-    'HE IS A WATCHER, WHICH IS DIFFERENT.',
-    '(IT IS MOSTLY THE SAME.)'] },
+    'NOT WELCOME DOWN.',
+    'NOT WANTED UP.',
+    '(STILL HUMMING.)'] },
 };
 // where each poem is, in landmarks (the dwelling has no compass)
-const POEM_WHERE = { poem1: 'pinned to the back wall above the bedroll', poem2: 'pinned to the side wall past the white piano', poem3: 'on a post by Tuesday\'s crate', poem4: 'on a post beside the big bronze bust', poem5: 'pinned to the far side wall, behind the statue that faces away', poem6: 'carved into the standing stone near the fire' };
+const POEM_WHERE = { poem1: 'pinned to the back wall above the bedroll', poem2: 'pinned to the side wall past the white piano', poem3: 'on a post by Tuesday\'s crate', poem4: 'on a post beside the big bronze hen', poem5: 'pinned to the far side wall, behind the statue that faces away', poem6: 'carved into the standing stone near the fire' };
 const INTRO = [
-  ['', 'The fire pops. Every photo on the wall seems to turn and look at you.'],
-  [GHOST, 'Oh. Oh no. Oh no, no, no. It\'s HIM.'],
-  [GHOST, 'Don\'t be alarmed. I\'m a ghost. John. Well. What\'s left of John. The bits that didn\'t want to move on.'],
-  [GHOST, 'You came all the way down here? Nineteen hundred and forty metres? On those little legs?'],
+  ['', 'The fire pops. In the middle of a circle of feathers, a crack in the floor glows dull red.'],
+  [GHOST, 'Oh. A visitor. A small, white, very unimpressed visitor.'],
+  [GHOST, 'Don\'t be alarmed. I\'m a ghost. John. Well. What\'s left of John. The bits nobody would take.'],
+  [GHOST, 'You came all the way down here? Nineteen hundred and forty metres? You must really want something. Everyone does.'],
   ['', 'Goobles stares. Indifferently.'],
-  [GHOST, 'THAT LOOK. Like the whole universe owes you a nap. I\'ve sculpted that look eleven times. I never get the ears right.'],
-  [GHOST, 'I\'m not stalking you. I\'m haunting you. There\'s a difference. It\'s mostly paperwork.'],
-  [GHOST, 'Make yourself at home. Don\'t touch the chicken. She\'s... a guest. Of honour. For dinner.'],
+  [GHOST, 'Make yourself at home. Don\'t touch the hen. She\'s... spoken for.'],
 ];
-const AGAIN = [[GHOST, 'You came back! You came BACK. Act natural, John. Act natural.']];
+const AGAIN = [[GHOST, 'Back again. Mind the crack. It gets warm round this time of night.']];
 const TALK = [
-  [[GHOST, 'I watch you sleep sometimes. Through the periscope. You twitch your back foot. It\'s not weird. It\'s a bit weird.']],
-  [[GHOST, 'Your chickens taste of RV. Diesel, dust and loneliness. Five stars.'], ['', 'Goobles\' tail flicks once.'], [GHOST, 'Sorry. Sorry! I\'ll pay you back. In poems.']],
-  [[GHOST, 'Every ghost needs a hobby. Some rattle chains. Some moan in attics. I do bronze.']],
+  [[GHOST, 'Every ghost needs a hobby. Some rattle chains. Some moan in attics. I cast hens in bronze. After.']],
   [[GHOST, 'You\'re looking at the denim. I tried a white robe for a few years. Draughty. Kept snagging on stalagmites.'], [GHOST, 'This is what I wore on my favourite rooftop. The boots still click. Listen.'], ['', 'He floats. Nothing clicks. He looks delighted anyway.']],
-  [[GHOST, 'I used to have a band, you know. Four of us. Now it\'s just me, a fire and a hen called Tuesday. Smaller crowds. Better listeners.']],
-  [[GHOST, 'Imagine, little cat, a world with no fences. No HOA. No Gary.'], [GHOST, 'Just you, asleep in a sunbeam, and me, a respectful forty feet away.'], [GHOST, '...Thirty feet.']],
-  [[GHOST, 'If you ever need anything. Anything at all. Just sit very still in the RV and think of me.'], [GHOST, 'I\'ll know. I always know.']],
+  [[GHOST, 'I used to have a band, you know. Four of us. Now it\'s just me, a fire and a hen called Tuesday. Smaller crowds.']],
+  [[GHOST, 'Hell has a waiting room, you know. Intake. I\'ve heard them down there, snoring. Nobody comes up. Nobody ever comes up.']],
+  [[GHOST, 'Some nights I feel the edges go. Fingers first. Then I can see the fire through my hands.'], [GHOST, 'Then a hen. Then I can\'t. For a while.']],
   [[GHOST, 'Don\'t tell the raccoons about this place. They\'d turn it into a nightclub.']],
 ];
 const POOF = ['Too close! Too close!', 'Personal space! For the DEAD!', 'Eep.', 'Not the face. I\'m translucent, but not the face.'];
@@ -423,12 +433,12 @@ const CHESTS = [
   { id: 'wood', x: -12, z: -9.6, ry: 0.4, label: 'Open the wooden chest', cash: 25, say: [['', 'Old coins. Forty-odd years old. Still legal tender. Probably.'], ['', '+$25']] },
   { id: 'iron', x: -7.6, z: -11.6, ry: 0, label: 'Open the iron trunk', say: [['', 'Spare round glasses. Dozens of pairs. All exactly the same.'], ['', 'A label: "IN CASE I SIT ON THEM AGAIN."']] },
   { id: 'gold', x: 11.2, z: -5.6, ry: -1.2, label: 'Open the treasure chest', cash: 100, say: [['', 'Gold! ...Painted. It\'s a frisbee sprayed gold. Engraved: "MY GREATEST HIT".'], ['', 'Underneath it: actual money. +$100']] },
-  { id: 'steamer', x: 12.9, z: 3.6, ry: -Math.PI / 2, label: 'Open the steamer trunk', say: [['', 'A neatly folded white sheet with two eyeholes. A tag: "FORMAL".'], ['', 'And a postcard of the RV lot. Someone drew a heart round the RV.']] },
+  { id: 'steamer', x: 12.9, z: 3.6, ry: -Math.PI / 2, label: 'Open the steamer trunk', say: [['', 'A neatly folded white sheet with two eyeholes. A tag: "FORMAL".'], ['', 'And a postcard of the RV lot. The hen coop is circled. Twice. In red.']] },
   { id: 'wicker', x: 6.2, z: 11.6, ry: Math.PI, label: 'Open the wicker hamper', say: [['', 'Chicken feathers. Hundreds. Sorted by colour.'], ['', 'There is a spreadsheet. It is labelled "THE COLLECTION".']] },
-  { id: 'locker', x: 1.6, z: 11.8, ry: Math.PI, label: 'Open the footlocker', say: [['', 'Fan mail. All of it to you. None of it sent.'], ['', '"Dear Cat, you don\'t know me, but I know you. I know you SO well."'], ['', 'There are about four hundred of these.']] },
+  { id: 'locker', x: 1.6, z: 11.8, ry: Math.PI, label: 'Open the footlocker', say: [['', 'Letters. Hundreds of them, all with the same gold letterhead, all saying the same thing.'], ['', '"RE: YOUR APPLICATION. PLEASE SEE ENCLOSED: YOUR OWN SONG, VERSE ONE. REGARDS, UPSTAIRS."'], ['', 'Under them, one on red paper: "NOISE COMPLAINT, FINAL NOTICE. DO NOT COME BACK DOWN. - INTAKE"']] },
   { id: 'cooler', x: -4.2, z: 9.2, ry: 0.2, label: 'Open the cooler', heal: true, say: [['', 'Three drumsticks, labelled MON, WED and FRI. Today is clearly a drumstick day.'], ['', 'You eat WED. Health restored.']] },
-  { id: 'toy', x: 13.1, z: 9.6, ry: -Math.PI / 2, label: 'Open the toy box', say: [['', 'Cat toys. Feather wands, a yarn ball, a jingly mouse. Never played with.'], ['', 'A note: "FOR WHEN HE VISITS. HE WILL VISIT. HE WILL."']] },
-  { id: 'jewel', x: 11.2, z: -10.4, ry: -0.6, y: 0.62, label: 'Open the little box', say: [['', 'A single cat whisker on a velvet cushion. White. Yours.'], ['', 'You don\'t remember losing it. That\'s the scary part.']] },
+  { id: 'toy', x: 13.1, z: 9.6, ry: -Math.PI / 2, label: 'Open the toy box', say: [['', 'Rubber chickens. Dozens of them, every one with a little scorch mark.'], ['', 'A note: "PRACTICE. THEY DON\'T COUNT. I CHECKED. TWICE."']] },
+  { id: 'jewel', x: 11.2, z: -10.4, ry: -0.6, y: 0.62, label: 'Open the little box', say: [['', 'A single golden feather on a velvet cushion.'], ['', 'The tag: "THE FIRST ONE. SHE BOUGHT ME A WHOLE WEEK. NONE OF THEM HAVE SINCE."']] },
 ];
 function buildLair(api) {
   return ({ T }) => {
@@ -511,22 +521,22 @@ function buildLair(api) {
     candle(-8, -12.2); candle(2.4, -12.2);
     // cave paintings on the side walls
     { const p = M(new THREE.PlaneGeometry(8, 3.5), lambert({ map: cavePaintingTex('west'), transparent: true }), -W / 2 + 0.42, 2.2, 4.2, root); p.rotation.y = Math.PI / 2;
-      interact.push({ id: 'paintW', x: -13.2, z: 4.2, r: 1.6, label: 'Look at the cave painting', onUse: () => api.say([['', 'Ochre and charcoal: a ghost with round glasses holding paws with a white cat. "ME + CAT (HE DOESN\'T KNOW)".'], ['', 'Next to it: the RV, some hens, and seventeen tally marks.']]) }); }
+      interact.push({ id: 'paintW', x: -13.2, z: 4.2, r: 1.6, label: 'Look at the cave painting', onUse: () => api.say([['', 'Ochre and charcoal: a ghost with round glasses holding two hens over a red crack. "1 HEN = 1 NIGHT (NOT ENOUGH)".'], ['', 'Next to it: your RV, more hens, and seventeen tally marks. The marks get closer together toward the end.']]) }); }
     { const p = M(new THREE.PlaneGeometry(5.2, 2.3), lambert({ map: cavePaintingTex('east'), transparent: true }), W / 2 - 0.42, 2.5, -1.4, root); p.rotation.y = -Math.PI / 2;
-      interact.push({ id: 'paintE', x: 13.4, z: -1.4, r: 1.5, label: 'Look at the cave painting', onUse: () => api.say([['', 'A crescent moon. A sleeping white cat. A ghost leaning over it. "HE IS SO PEACEFUL".'], ['', 'You feel watched. You are, constantly, it turns out.']]) }); }
+      interact.push({ id: 'paintE', x: 13.4, z: -1.4, r: 1.5, label: 'Look at the cave painting', onUse: () => api.say([['', 'A crescent moon. A ghost, standing over a red crack in the ground. Under the ground, two little horned figures, fast asleep. "THEY NEVER COME UP".'], ['', 'Somebody down there is supposed to be collecting him. Somebody down there is clearly on a break.']]) }); }
     // bronze cats
-    bronzeBust(root, 4.6, -8.2, 0.2, 1.25); solid(4.6, -8.2, 0.6, 0.6, 1.4);
+    bronzeBust(root, 4.6, -8.2, 0.2, 1.25, 0.9, true); solid(4.6, -8.2, 0.6, 0.6, 1.4);
     bronzeAsleep(root, -5.4, -6.6, -0.3); solid(-5.4, -6.6, 1.0, 0.7, 0.9, -0.3);
     bronzeIgnoring(root, 8.8, 3.8, Math.PI * 0.55); solid(8.8, 3.8, 0.6, 0.6, 1.2);
     { const shelf = M(box(0.5, 0.08, 2.6), lambert({ map: T.wood, color: 0x8a6a48 }), 14.5, 1.3, -8.9, root); M(box(0.1, 1.3, 0.1), lambert({ color: 0x5a4a3a }), 14.4, 0.65, -10, root); M(box(0.1, 1.3, 0.1), lambert({ color: 0x5a4a3a }), 14.4, 0.65, -7.8, root);
-      for (let k = 0; k < 3; k++) { const b = bronzeBust(root, 14.5, -9.8 + k * 0.9, -Math.PI / 2, 0.55, 0); b.position.y = 1.34; } solid(14.5, -8.9, 0.6, 2.6, 1.4); }
-    { const wip = bronzeBust(root, -2.2, -2.6, 0.8, 0.9, 0.6); wip.rotation.z = 0.02; M(box(0.03, 0.03, 0.22), phong({ color: 0x9a9aa0 }), -1.9, 0.63, -2.3, root); solid(-2.2, -2.6, 0.5, 0.5, 1.1, 0.8); }
+      for (let k = 0; k < 3; k++) { const b = bronzeBust(root, 14.5, -9.8 + k * 0.9, -Math.PI / 2, 0.55, 0, true); b.position.y = 1.34; } solid(14.5, -8.9, 0.6, 2.6, 1.4); }
+    { const wip = bronzeBust(root, -2.2, -2.6, 0.8, 0.9, 0.6, true); wip.rotation.z = 0.02; M(box(0.03, 0.03, 0.22), phong({ color: 0x9a9aa0 }), -1.9, 0.63, -2.3, root); solid(-2.2, -2.6, 0.5, 0.5, 1.1, 0.8); }
     interact.push(
-      { id: 'bust', x: 4.6, z: -7.2, r: 1.2, label: 'Look at the bronze bust', onUse: () => api.say([['', 'A bronze bust of you. "THE CAT (No. 11 OF 11)". The right ear is chewed, exactly like yours.'], ['', 'He got the ears right this time. He\'s right, the look is perfect.']]) },
-      { id: 'asleep', x: -5.0, z: -5.6, r: 1.2, label: 'Look at the bronze statue', onUse: () => api.say([['', '"THE CAT, ASLEEP". A bronze loaf with ears. It is, admittedly, how you sleep.']]) },
-      { id: 'ignoring', x: 8.0, z: 4.6, r: 1.2, label: 'Look at the bronze statue', onUse: () => api.say([['', '"THE CAT, IGNORING ME". It faces the wall. The plaque is on the back. You have to walk round to read it.']]) },
-      { id: 'shelf', x: 13.6, z: -8.9, r: 1.4, label: 'Look at the little busts', onUse: () => api.say([['', 'Three little bronze busts of you. "HAPPY", "SAD" and "HUNGRY". They have the same face.']]) },
-      { id: 'wip', x: -1.6, z: -1.8, r: 1.0, label: 'Look at the work in progress', onUse: () => api.say([['', 'An unfinished bust with a chisel beside it. No. 12. The ears are already wrong.']]) },
+      { id: 'bust', x: 4.6, z: -7.2, r: 1.2, label: 'Look at the bronze bust', onUse: () => api.say([['', 'A bronze hen on a plinth. "No. 11: FRIDAY. SHE BOUGHT ME TWO WHOLE NIGHTS."'], ['', 'Somebody polishes this one. Often.']]) },
+      { id: 'asleep', x: -5.0, z: -5.6, r: 1.2, label: 'Look at the bronze statue', onUse: () => api.say([['', '"HENRIETTA, AT REST". A bronze hen, roosting, eyes shut.'], ['', 'Underneath, scratched in smaller: "at least one of us is".']]) },
+      { id: 'ignoring', x: 8.0, z: 4.6, r: 1.2, label: 'Look at the bronze statue', onUse: () => api.say([['', '"THE ONE THAT GOT AWAY". A bronze hen, mid-stride, heading for the exit.'], ['', 'The plaque says she pecked him on the nose and ran. He seems proud of her.']]) },
+      { id: 'shelf', x: 13.6, z: -8.9, r: 1.4, label: 'Look at the little busts', onUse: () => api.say([['', 'Three little bronze hens: "MONDAY", "WEDNESDAY" and "ANOTHER MONDAY".'], ['', 'A memorial shelf. It is running out of shelf.']]) },
+      { id: 'wip', x: -1.6, z: -1.8, r: 1.0, label: 'Look at the work in progress', onUse: () => api.say([['', 'An unfinished bronze hen with a chisel beside it. No. 12. The tag on the chisel says "TUESDAY".'], ['', 'He has started the memorial before the hen. That is a very bad sign for Tuesday.']]) },
     );
     // the chests
     api.chests = {};
@@ -552,7 +562,7 @@ function buildLair(api) {
     }
     { const slab = M(box(1.1, 0.8, 0.22), stone(), -3.2, 0.4, 2.8, root, 0.4); slab.rotation.x = -0.08;
       const carved = ctex(256, 160, (g) => { g.clearRect(0, 0, 256, 160); g.textAlign = 'center'; g.fillStyle = '#1c1916'; g.font = 'bold 30px Impact, "Arial Black", sans-serif'; g.fillText('HERE HAUNTS JOHN', 128, 40);
-        g.font = 'bold 15px Impact, "Arial Black", sans-serif'; ['HE IS NOT A STALKER', 'HE IS A WATCHER', 'WHICH IS DIFFERENT'].forEach((l, k) => g.fillText(l, 128, 72 + k * 24)); g.font = 'bold 11px monospace'; g.fillText('(a poem)', 128, 150); }, false);
+        g.font = 'bold 15px Impact, "Arial Black", sans-serif'; ['NOT WELCOME DOWN', 'NOT WANTED UP', '(STILL HUMMING)'].forEach((l, k) => g.fillText(l, 128, 72 + k * 24)); g.font = 'bold 11px monospace'; g.fillText('(a poem)', 128, 150); }, false);
       M(new THREE.PlaneGeometry(0.98, 0.62), basic({ map: carved, transparent: true }), -3.2 + Math.sin(0.4) * 0.12, 0.45, 2.8 + Math.cos(0.4) * 0.12, root, 0.4);
       api.poemAt.poem6 = { x: -3.2, z: 2.8, y: 1.15, fx: Math.sin(0.4), fz: Math.cos(0.4) };
       solid(-3.2, 2.8, 1.1, 0.3, 0.8, 0.4); interact.push({ id: 'poem6', x: -3.2 + Math.sin(0.4) * 0.9, z: 2.8 + Math.cos(0.4) * 0.9, r: 1.1, label: 'Read the poem carved in the stone', onUse: () => api.poem('poem6') }); }
@@ -591,7 +601,13 @@ function buildLair(api) {
     { const bones = [], bm = []; for (let k = 0; k < 16; k++) { const a = rnd(0, 6.28), r = rnd(1.4, 2.4); bones.push(tint(placed(cyl(0.015, 0.02, rnd(0.1, 0.22), 4), FX + 1.6 + Math.cos(a) * r * 0.4, 0.02, FZ + 2.2 + Math.sin(a) * r * 0.3, rnd(0, 6), Math.PI / 2), 0xe8e0c8)); }
       for (let k = 0; k < 60; k++) { const f = new THREE.PlaneGeometry(0.06, 0.16); f.rotateX(-Math.PI / 2); f.rotateY(rnd(0, 6)); const a = rnd(0, 6.28), r = rnd(1.2, 4.5); f.translate(FX + Math.cos(a) * r, 0.01 + rr() * 0.01, FZ + Math.sin(a) * r); bm.push(tint(f, [0xf4f0e8, 0xa0683a, 0xe8e0d0, 0x5a3a20][(rr() * 4) | 0])); }
       root.add(merged(bones, lambert({ vertexColors: true }))); root.add(merged(bm, basic({ vertexColors: true, side: THREE.DoubleSide })));
-      interact.push({ id: 'bones', x: FX + 1.8, z: FZ + 2.4, r: 0.9, label: 'Look at the bones', onUse: () => api.say([['', 'Chicken bones, picked clean, arranged into a little heart. Someone\'s been busy. And hungry.']]) }); }
+      interact.push({ id: 'bones', x: FX + 1.8, z: FZ + 2.4, r: 0.9, label: 'Look at the bones', onUse: () => api.say([['', 'Chicken bones, picked clean, laid in a careful circle round a crack in the floor. The crack is warm. Nobody ate these. They were given.']]) }); }
+    // the crack by the fire: where the demons are meant to come up and collect him (johnfate.js route B goes down it)
+    { const CX = 2.4, CZ = -3.2, p = [];
+      for (let k = 0; k < 7; k++) { const q = new THREE.PlaneGeometry(0.16 + (k % 3) * 0.05, 0.7); q.rotateX(-Math.PI / 2); q.rotateY(0.5 + Math.sin(k * 2.1) * 0.5); q.translate(CX - 1.2 + k * 0.4, 0.012 + k * 0.0005, CZ + Math.sin(k * 1.7) * 0.25); p.push(q); }
+      root.add(merged(p, basic({ color: 0xff5a18, side: THREE.DoubleSide })));
+      const cg = new THREE.Sprite(glowMat(0xff4a10, 0.55)); cg.position.set(CX, 0.35, CZ); cg.scale.set(3.2, 1.2, 1); root.add(cg);
+      api.lair_crack = { x: CX, z: CZ }; }
     // the rope back up, where you came down
     M(cyl(0.025, 0.025, HT, 5), lambert({ color: 0xb8a070 }), -11.0, HT / 2, 11.8, root);
     { const s = M(new THREE.PlaneGeometry(1.4, 0.3), basic({ map: fitSign('UP: 1,940 m', null, '#e8d8b0', 192, 40), transparent: true }), -11.0, 2.0, D / 2 - 0.42, root, Math.PI); }
@@ -679,7 +695,7 @@ export function makeCave(ctx) {
     const sy = hAt(SIGN.lx, SIGN.lz);
     M(box(0.08, 1.0, 0.08), wood, SIGN.lx, sy + 0.5, SIGN.lz, mouth);
     const board = M(box(1.0, 0.5, 0.04), wood, SIGN.lx, sy + 0.95, SIGN.lz + 0.05, mouth); board.rotation.z = 0.06;
-    M(new THREE.PlaneGeometry(0.92, 0.42), basic({ map: fitSign('NO CATS', '#6a4a2a', '#f0e6c8', 256, 96), transparent: true }), SIGN.lx, sy + 0.95, SIGN.lz + 0.075, mouth).rotation.z = 0.06;
+    M(new THREE.PlaneGeometry(0.92, 0.42), basic({ map: fitSign('NO DEMONS', '#6a4a2a', '#f0e6c8', 256, 96), transparent: true }), SIGN.lx, sy + 0.95, SIGN.lz + 0.075, mouth).rotation.z = 0.06;
     // a few feathers on the ground, a hint for anyone who reads the woods
     const fs = [];
     for (let k = 0; k < 14; k++) { const lx = rnd(-1.8, 2.4), lz = rnd(-0.6, 3.2), f = new THREE.PlaneGeometry(0.06, 0.16); f.rotateX(-Math.PI / 2); f.rotateY(rnd(0, 6)); f.translate(lx, hAt(lx, lz) + 0.03, lz); fs.push(tint(f, [0xf4f0e8, 0xa0683a][k % 2])); }
@@ -738,7 +754,7 @@ export function makeCave(ctx) {
     scene, G, P, cat, Sfx, isTouch, camera: ctx.camera, down: ctx.down,
     captions: () => {
       const late = (G.clock ?? 12) > 20 || (G.clock ?? 12) < 6;
-      return ['A brass periscope, going straight up through 1,940 metres of rock. Somehow.', 'It\'s aimed at your RV. At the bedroom end. At your pillow, specifically.', late ? 'The pillow is empty. Because you are down here. With him.' : 'This is what he does all day. You are, apparently, appointment viewing.'];
+      return ['A brass periscope, going straight up through 1,940 metres of rock. Somehow.', 'It\'s aimed at the RV lot. At the hen coop, specifically.', late ? 'He counts them every night. You can tell: the eyepiece is worn smooth.' : 'Somebody down here has been keeping a very close eye on your hens.'];
     },
     leave: (spot) => {
       const R = window.__INT && window.__INT.room; if (!R || S.room !== 'cavelair') return false;
@@ -780,8 +796,10 @@ export function makeCave(ctx) {
     gauge.style.display = 'none';
     if (S.held) { setHeld(false); toast('You put the torch back on its post.', 2.5); }
   });
+  const nearCrack = () => { const R = window.__INT && window.__INT.room, c = api.lair_crack; return !!(R && c && Math.hypot(P.x - R.origin.x - c.x, P.z - R.origin.z - c.z) < 1.7); };
   INTM.addPrompt((id) => {
     if (id !== 'cavelair') return null;
+    if (nearCrack()) { const q = api.quest && api.quest.crackLabel && api.quest.crackLabel(); return { text: q || 'Look at the crack', btn: q ? 'GO' : 'LOOK' }; }
     const g = S.gh; if (g.state !== 'haunt' || g.a < 0.6 || g.talking) return null;
     const R = window.__INT && window.__INT.room; if (!R) return null;
     const d = Math.hypot(P.x - (R.origin.x + g.x), P.z - (R.origin.z + g.z));
@@ -789,6 +807,7 @@ export function makeCave(ctx) {
   });
   INTM.addUse((id) => {
     if (id !== 'cavelair') return false;
+    if (nearCrack()) { if (!(api.quest && api.quest.crack && api.quest.crack())) say([['', 'A crack in the floor, glowing a dull red. It is warm, and from far below comes the sound of somebody snoring.'], ['', 'It is too narrow for a ghost to go down. Just wide enough for a cat.']]); return true; }
     const g = S.gh; if (g.state !== 'haunt' || g.a < 0.6) return false;
     const R = window.__INT.room, d = Math.hypot(P.x - (R.origin.x + g.x), P.z - (R.origin.z + g.z));
     if (d >= 3.4) return false;
@@ -817,7 +836,7 @@ export function makeCave(ctx) {
     if (P.car || G.dialog || G.paused || INTM.current()) return null;
     if (Math.abs(P.x - C.x) > 12 || Math.abs(P.z - C.z) > 12) return null;
     if (dLocal(POST.lx, POST.lz + 0.3) < 1.3) return S.held ? { verb: 'Put the torch back', fn: () => { setHeld(false); Sfx.blip(300); } } : { verb: 'Take the torch', fn: takeTorch };
-    if (dLocal(SIGN.lx, SIGN.lz + 0.4) < 1.3) return { verb: 'Read the sign', fn: () => say([['', '"KEEP OUT. NO CATS."'], ['', 'Underneath, smaller, in a different pen: "(cats welcome) (one cat) (you know who you are)"']]) };
+    if (dLocal(SIGN.lx, SIGN.lz + 0.4) < 1.3) return { verb: 'Read the sign', fn: () => say([['', '"KEEP OUT. NO DEMONS."'], ['', 'Underneath, smaller, in a different pen: "(unless you\'re finally here to do your JOB)"']]) };
     if (!S.held && dLocal(0, 0.2) < 2.0) return { verb: 'Peer into the cave', fn: () => { toast('Pitch black. Something far below is humming. Off-key. You\'d need a light.', 4); Sfx.blip(120); } };
     return null;
   }
@@ -907,6 +926,7 @@ export function makeCave(ctx) {
   function lairGhost(dt, t, lx, lz) {
     const g = S.gh, m = api.ghost, A = api.lair;
     g.t += dt;
+    if (api.quest && api.quest.absent && api.quest.absent()) { g.state = 'hidden'; g.a = 0; ghostAlpha(m, 0); return; }   // johnfate.js: he has been collected
     const dCat = Math.hypot(g.x - lx, g.z - lz);
     if (g.state === 'hidden') {
       const nearFire = Math.hypot(lx - A.FX, lz - A.FZ) < 3.6;

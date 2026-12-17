@@ -16,19 +16,26 @@ module.exports = {
       for (let i = 0; i < 6; i++) { await QA.key('r', 1, { render: false }); seen.push(R.station); }
       return { first, seen, ctx: ctx && ctx.state, label: document.getElementById('radio').textContent };
     });
-    check('a music station plays when you get in a car', ['country', 'pop', 'lofi', 'rock'].includes(r.first), r);
-    check('R cycles through every station and wraps around', new Set(r.seen).size === 6 && r.seen[6] === r.first, r);
-    // let real audio time run so the scheduler queues steps
-    await S.js(async () => { while (window.__RADIO.station !== 'country') await window.QA.key('r', 1, { render: false }); });
-    // a station may sit in the gap between two songs (DJ sting) for a few seconds: try the next station then
-    let p0 = 0, p1 = null;
-    for (let tries = 0; tries < 4 && !(p1 && p1.played > p0); tries++) {
-      if (tries) await S.js(async () => { await window.QA.key('r', 1, { render: false }); });
-      p0 = await S.js(() => window.__RADIO.engine.played);
-      for (let i = 0; i < 8; i++) { await wait(150); await S.js(() => window.QA.step(1, { render: false })); }
-      p1 = await S.js(() => ({ played: window.__RADIO.engine.played, ctx: window.__RADIO.engine.vol.context.state, st: window.__RADIO.station }));
+    const cfg = await S.js(() => ({ music: window.__RADIO.music, dial: window.__RADIO.dial }));
+    const MUSIC = ['country', 'pop', 'lofi', 'rock'], n = cfg.dial.length;
+    const cyc = r.seen.slice(0, n + 1);
+    check('R cycles through every station on the dial and wraps around', new Set(cyc).size === n && cyc[n] === r.first && cyc.every((s) => cfg.dial.includes(s)), { cfg, ...r });
+    if (cfg.music) {
+      check('a music station plays when you get in a car', MUSIC.includes(r.first), r);
+      // let real audio time run so the scheduler queues steps
+      await S.js(async () => { while (window.__RADIO.station !== 'country') await window.QA.key('r', 1, { render: false }); });
+      // a station may sit in the gap between two songs (DJ sting) for a few seconds: try the next station then
+      let p0 = 0, p1 = null;
+      for (let tries = 0; tries < 4 && !(p1 && p1.played > p0); tries++) {
+        if (tries) await S.js(async () => { await window.QA.key('r', 1, { render: false }); });
+        p0 = await S.js(() => window.__RADIO.engine.played);
+        for (let i = 0; i < 8; i++) { await wait(150); await S.js(() => window.QA.step(1, { render: false })); }
+        p1 = await S.js(() => ({ played: window.__RADIO.engine.played, ctx: window.__RADIO.engine.vol.context.state, st: window.__RADIO.station }));
+      }
+      check('music notes get scheduled while driving', p1.ctx !== 'running' || p1.played > p0, { p0, ...p1 });
+    } else {
+      check('music is off for now: a car starts on AM talk and no music station is on the dial', r.first === 'talk' && !r.seen.some((s) => MUSIC.includes(s)), { cfg, ...r });
     }
-    check('music notes get scheduled while driving', p1.ctx !== 'running' || p1.played > p0, { p0, ...p1 });
     const out = await S.js(async () => { await window.QA.leaveCar(); window.QA.step(2, { render: false }); return { st: window.__RADIO.station, kind: window.__RADIO.engine.kind }; });
     check('the radio stops on foot', out.st === null && out.kind === null, out);
     const pd = await S.js(async () => {
