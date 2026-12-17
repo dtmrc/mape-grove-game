@@ -11,6 +11,11 @@
 //   blueprints), then a menu battle against Gary in a bulldozer at the cave mouth, with John possessing parts of it.
 //   Rewards: $500, the HOLLOW DEEP plaque, and John as a once-a-day scare that clears your HOA heat (G).
 // Own save key mg-haunted-v1. Wired by tools/haunted-hooks.mjs (after hens). Debug: window.__HAUNT.
+//
+// RETIRED 2026-12-17: diet redid the John quest (hens.js + johnfate.js, "Never Enough"): John is no longer devoted to
+// Goobles, so B (busts of his ears) and C (John as his ally against the HOA) no longer fit. Both stay in the code behind a
+// default-off flag, api.oldChain (QA scenario haunted.cjs turns it on). The harmonica and the BOO summon keep working
+// for saves that already earned them; storyui (api.ui) is still shared with hoastory.js.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { lambert, basic } from './gfx.js';
@@ -186,7 +191,8 @@ export function makeHaunted(ctx) {
   const S = { t: 0, pry: 0, dig: 0, still: 0, lx: 0, lz: 0, sit: null, nap: null, meet: null, stakeT: 0, capN: 0, battle: null, win: null, tune: null, harmCd: 0, boo: null, lairBuilt: false, rvBust: false, noteHint: false };
   const api = { S, ui, get SV() { return SV; } };
   const day = () => (hens && hens.SV ? hens.SV.day | 0 : 0);
-  const aDone = () => !!(hens && hens.SV && (hens.SV.stage === 'deal' || hens.SV.stage === 'freed'));
+  const on = () => !!api.oldChain;   // the retired parts B and C (see the top of the file)
+  const aDone = () => on() && !!(hens && hens.SV && (hens.SV.stage === 'deal' || hens.SV.stage === 'freed'));
   const dist = (x, z) => Math.hypot(P.x - x, P.z - z);
   const inRoom = () => INTM.current();
   const lairRoot = () => (cave && cave.ghost ? cave.ghost.parent : null);
@@ -674,7 +680,9 @@ export function makeHaunted(ctx) {
   if (cave) {
     const prev = cave.quest || {};
     cave.quest = {
+      ...prev,
       reveal(first) {
+        if (!on()) return prev.reveal ? prev.reveal(first) : null;
         if (SV.b === 'ask') return { lines: ASK, then: () => { SV.b = 'fetch'; store(); syncLair(); toast('Five things for bust No. 12. They\'re in your quest log.', 4); } };
         if (SV.b === 'fetch' && nItems() >= 5) return { lines: ALL_ITEMS, then: () => { SV.b = 'sit'; store(); syncLair(); } };
         if (SV.c === 'party') return { lines: PARTY, then: finishC };
@@ -682,6 +690,7 @@ export function makeHaunted(ctx) {
       },
       talkLabel: () => (prev.talkLabel && prev.talkLabel()) || '',
       talk() {
+        if (!on()) return prev.talk ? prev.talk() : false;
         if (S.sit || S.nap) return true;
         const lines = SV.c === 'done' ? C_TALK.done : SV.c !== 'none' && SV.c !== 'party' ? C_TALK.early : B_TALK[SV.b];
         if (lines && aDone()) { const g = gh(); if (g) g.talking = true; say(lines, () => { if (g) g.talking = false; }); return true; }
@@ -704,7 +713,7 @@ export function makeHaunted(ctx) {
   const QB = {
     id: 'unfinished', kind: 'side', title: 'Unfinished Business', giver: 'the Ghost of John', where: 'the RV door', reward: 0,
     blurb: 'John can\'t move on until he finishes bust No. 12. He never got the ears right. Fetch him five things from around town, then hold still.',
-    status: () => (SV.b === 'none' ? 'hidden' : SV.b === 'note' ? 'open' : SV.b === 'done' ? 'done' : 'active'),
+    status: () => (SV.b === 'none' || !on() ? 'hidden' : SV.b === 'note' ? 'open' : SV.b === 'done' ? 'done' : 'active'),
     guide() {
       const b = SV.b;
       if (b === 'note') return { obj: 'There\'s a note pinned to the RV door.', check: chk(places.rv.x, places.rv.z, 'Note') };
@@ -723,7 +732,7 @@ export function makeHaunted(ctx) {
   const QC = {
     id: 'hoawar', kind: 'side', title: 'Ghost vs. the HOA', giver: 'the Ghost of John', where: 'the edge of Hollow Woods', reward: 500,
     blurb: 'Gary wants to bulldoze Hollow Woods for "Hollow Estates", right on top of John\'s cave. Haunt the vote, wreck the site, stop the bulldozer.',
-    status: () => (SV.c === 'none' ? 'hidden' : SV.c === 'hook' ? 'open' : SV.c === 'done' ? 'done' : 'active'),
+    status: () => (SV.c === 'none' || !on() ? 'hidden' : SV.c === 'hook' ? 'open' : SV.c === 'done' ? 'done' : 'active'),
     guide() {
       const c = SV.c;
       if (c === 'hook') return { obj: 'Something orange is going up at the edge of the woods, behind the RV.', check: chk(SIGN.x, SIGN.z, 'Sign') };
@@ -741,7 +750,7 @@ export function makeHaunted(ctx) {
 
   // ================================================================== outdoors: E + prompt ==================================================================
   function near() {
-    if (P.car || G.dialog || G.paused || ui.active || inRoom()) return null;
+    if (P.car || G.dialog || G.paused || ui.active || inRoom() || !on()) return null;
     if (SV.b === 'note' && dist(places.rv.x, places.rv.z) < 2.8) return { verb: 'Read the note on the door', fn: () => say(NOTE, () => { SV.b = 'ask'; store(); quests && quests.track && quests.track('unfinished'); toast('New quest: Unfinished Business', 3); Sfx.jingle && Sfx.jingle(); }) };
     if (SV.b === 'fetch') {
       if (!SV.items.glasses && NPC.nana && NPC.nana.mesh.visible && dist(NPC.nana.x, NPC.nana.z) < 2.6) return { verb: 'Ask Nana for reading glasses', fn: () => say(NANA_GLASSES, () => gotItem('glasses')) };
@@ -776,8 +785,8 @@ export function makeHaunted(ctx) {
       SV.bWait += dt;
       const dd = hens.SV.doneDay; if (SV.bWait > 300 || (dd !== undefined && day() > dd)) { SV.b = 'note'; store(); if (quests && quests.S && !quests.S.track) quests.track('unfinished'); }
     }
-    if (SV.b === 'note' && out && !S.noteHint && dist(places.rv.x, places.rv.z) < 14 && !G.dialog) { S.noteHint = true; toast('There\'s a note pinned to the RV door.', 3.5); }
-    if (SV.b === 'fetch' && out) {
+    if (on() && SV.b === 'note' && out && !S.noteHint && dist(places.rv.x, places.rv.z) < 14 && !G.dialog) { S.noteHint = true; toast('There\'s a note pinned to the RV door.', 3.5); }
+    if (on() && SV.b === 'fetch' && out) {
       plaque.visible = !SV.items.bronze && dist(HOA.plaque.x, HOA.plaque.z) < 70;
       claySpot.visible = !SV.items.clay && dist(CLAY.x, CLAY.z) < 90; if (claySpot.visible) claySpot.userData.glow.material.opacity = 0.45 + 0.3 * Math.sin(t * 3);
       // the photo: stand still outside around noon
@@ -790,7 +799,7 @@ export function makeHaunted(ctx) {
     if (room === 'cavelair') { updateSit(dt); updateNap(dt); }
     // --- part C: the sign goes up some time after part B
     if (SV.c === 'none' && SV.b === 'done' && out) { SV.cWait += dt; if (SV.cWait > 300 || (SV.bDoneDay !== null && day() > SV.bDoneDay)) { SV.c = 'hook'; store(); if (quests && quests.S && !quests.S.track) quests.track('hoawar'); toast('Hammering, from the woods behind the RV. Somebody is putting up a sign.', 4); } }
-    const siteOn = SV.c !== 'none' && out && dist(SITE.x, SITE.z) < 130;
+    const siteOn = on() && SV.c !== 'none' && out && dist(SITE.x, SITE.z) < 130;
     if (siteOn && !site.userData.built) { try { buildSite(); } catch (e) { console.error('[haunted] site', e); } }
     site.visible = siteOn;
     if (siteOn && site.userData.built) {
@@ -806,7 +815,7 @@ export function makeHaunted(ctx) {
     if (room === 'hoahall') { if (S.meetPending && hall.ghost && !(window.__INT.state && window.__INT.state.fading)) { S.meetPending = false; startMeeting(); } updateMeeting(dt, t); }
     updateBossScene(dt, t);
     if (S.battle) { P.vx = P.vz = 0; P.lock = Math.max(P.lock || 0, 0.25); if (room) { S.battle = null; ui.hide(); } }
-    if (SV.c === 'done' && out && dist(C.x, C.z) < 140) { buildDeep(); deep.visible = true; } else deep.visible = false;
+    if (on() && SV.c === 'done' && out && dist(C.x, C.z) < 140) { buildDeep(); deep.visible = true; } else deep.visible = false;
     if (robeGary.m) robeGary.m.visible = out && (SV.c === 'party' || !!S.win) && dist(C.x, C.z) < 140;
     // --- harmonica and the summon
     if (S.harmCd > 0) S.harmCd -= dt;
