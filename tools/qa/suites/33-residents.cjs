@@ -61,7 +61,7 @@ module.exports = {
       for (let k = 0; k < 40 && !r; k++) { QA.step(20, { render: false }); r = R.list.find((x) => x.ped && x.ped.state === 'res'); }
       if (!r) { const x = R.list.find((q) => !q.inside); if (x) { await QA.tp(`${x.x + 2},${x.z + 2}`); QA.step(10, { render: false }); r = x.ped ? x : null; } }
       if (!r) return { none: true };
-      r.met = false; const p = r.ped; p.sl.seen = false; p.sl.barkT = 0;
+      r.met = false; const p = r.ped; p.sl.seen = false; p.sl.barkT = 0; r.mem = null; p.sl.mem = null;   // a first greeting: forget any knock earlier in the run (which resident that is depends on the seeded random sequence)
       G.P.x = p.x + 1.5; G.P.z = p.z + 1.5; p.sl.think = 0; QA.step(3, { render: false });
       const text = p.sl.bub ? p.sl.bub.text : null;
       p.state = 'down'; p.t = 2; p.vx = p.vz = 0; p.spin = 0; QA.step(2, { render: false });
