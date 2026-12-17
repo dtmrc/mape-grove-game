@@ -4,7 +4,9 @@
 // lit from the sun by day and the moon at night). The amount and shape of the clouds change every in-game day.
 import * as THREE from 'three';
 
-// GLSL: needs h(), n(), fbm() from the sky shader; called as paintClouds(col, d, sd).
+// Phones: the clouds are NOT painted per sky pixel. They are baked into a 1024x256 sky texture (azimuth x elevation),
+// one strip of rows per frame (a full refresh every BAKE_STRIPS frames), and the sky shader only samples it.
+// GLSL: needs h(), n(), fbm(); paintClouds(d, sd) returns premultiplied colour + coverage.
 export const CLOUD_GLSL = /* glsl */`
   uniform vec3 uCLit, uCShade, uCLight;
   uniform float uCAmt, uCTall, uCPuff, uCSeed;
@@ -37,7 +39,8 @@ export const CLOUD_GLSL = /* glsl */`
     float b = fbm(p * 0.6 + uCSeed) + 0.22 * lobes(p * 1.3, 1e4) + 0.08 * lobes(p * 3.1, 1e4) - 0.15;
     return b * (0.55 + 0.6 * m) - (0.62 - uCPuff * 0.22 - uCover * 0.25);
   }
-  vec3 cPaint(vec3 col, float D, float L, float sd, float k){
+  // premultiplied "over": acc.rgb = colour * coverage, acc.a = coverage
+  vec4 cPaint(vec4 acc, float D, float L, float sd, float k){
     L = clamp(L, 0.0, 1.0);
     L = mix(L, floor(L * 3.0 + 0.5) / 3.0, 0.6);                               // painted steps, not a smooth gradient
     vec3 lit = mix(uCLit, uCShade * 1.35 + vec3(0.04), uCover * 0.7);
@@ -45,9 +48,11 @@ export const CLOUD_GLSL = /* glsl */`
     float a = smoothstep(0.0, 0.03, D);                                        // soft, feathered outline
     float rim = a - smoothstep(0.03, 0.09, D);                                 // watercolour pigment pooling at the edge
     cc *= 1.0 - rim * 0.10;
-    return mix(col, cc, a * k);
+    a *= k;
+    return vec4(acc.rgb * (1.0 - a) + cc * a, acc.a * (1.0 - a) + a);
   }
-  vec3 paintClouds(vec3 col, vec3 d, float sd){
+  vec4 paintClouds(vec3 d, float sd){
+    vec4 col = vec4(0.0);
     float wind = uTime * 0.004;
     float grain = 0.95 + 0.10 * n(d.xz / (abs(d.y) + 0.3) * 55.0);             // paper grain
     // puffs higher up
@@ -108,4 +113,61 @@ export function updateClouds(u, o) {
   _s.copy(PAL.dayShade).lerp(PAL.duskShade, o.dusk).lerp(PAL.nightShade, night);
   u.uCShade.value.copy(_s);
   u.uCLight.value.copy(o.e > -0.08 ? o.sunDir : o.moonDir);
+}
+
+// ---------- bake: clouds -> equirect texture, a strip per frame ----------
+const BAKE_W = 1024, BAKE_H = 256, BAKE_STRIPS = 16, Y0 = -0.06;
+const NOISE = `
+  float h(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }
+  float n(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x), mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x), f.y); }
+  float fbm(vec2 p){ float s=0.0,a=0.5; for(int i=0;i<4;i++){ s+=n(p)*a; p*=2.03; a*=0.5; } return s; }`;
+const BAKE_FRAG = `
+  uniform vec3 uSunDir, uGlow; uniform float uTime, uCover;
+  ${NOISE}
+  ${CLOUD_GLSL}
+  void main(){
+    vec2 uv = gl_FragCoord.xy / vec2(${BAKE_W}.0, ${BAKE_H}.0);
+    float az = (uv.x - 0.5) * 6.2831853, el = ${Y0} + uv.y * (1.5707963 - ${Y0});
+    vec3 d = vec3(cos(el) * cos(az), sin(el), cos(el) * sin(az));
+    gl_FragColor = paintClouds(d, max(dot(d, uSunDir), 0.0));
+  }`;
+// sky shader side: premultiplied cloud colour + coverage for direction d
+export const CLOUD_SAMPLE_GLSL = `
+  uniform sampler2D tClouds;
+  vec4 skyClouds(vec3 d){
+    float el = asin(clamp(d.y, -1.0, 1.0));
+    if (el < ${Y0}) return vec4(0.0);
+    vec2 uv = vec2(atan(d.z, d.x) / 6.2831853 + 0.5, (el - ${Y0}) / (1.5707963 - ${Y0}));
+    return texture2D(tClouds, uv);
+  }`;
+
+/** u: the sky uniforms (shared with the bake). Set .renderer, then call step(full) once per frame after updateClouds. */
+export function makeCloudBake(u) {
+  const rt = new THREE.WebGLRenderTarget(BAKE_W, BAKE_H, { type: THREE.HalfFloatType, depthBuffer: false, wrapS: THREE.RepeatWrapping, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+  rt.texture.wrapS = THREE.RepeatWrapping; rt.scissorTest = true;
+  u.tClouds = { value: rt.texture };
+  const mat = new THREE.ShaderMaterial({ uniforms: u, vertexShader: 'void main(){ gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: BAKE_FRAG, depthTest: false, depthWrite: false });
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat); quad.frustumCulled = false;
+  const scene = new THREE.Scene(); scene.add(quad);
+  const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  const rows = BAKE_H / BAKE_STRIPS;
+  let next = 0;
+  function draw(y0, h) {
+    rt.viewport.set(0, 0, BAKE_W, BAKE_H); rt.scissor.set(0, y0, BAKE_W, h);
+    renderer.render(scene, cam);
+  }
+  let renderer = null, fresh = true;
+  return {
+    rt,
+    set renderer(r) { renderer = r; },
+    get renderer() { return renderer; },
+    step(full) {
+      if (!renderer) return;
+      if (fresh) { full = true; fresh = false; }
+      const prev = renderer.getRenderTarget(), ac = renderer.autoClear;
+      renderer.setRenderTarget(rt); renderer.autoClear = false;
+      if (full) { draw(0, BAKE_H); next = 0; } else { draw(next * rows, rows); next = (next + 1) % BAKE_STRIPS; }
+      renderer.autoClear = ac; renderer.setRenderTarget(prev);
+    },
+  };
 }

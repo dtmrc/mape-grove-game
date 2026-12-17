@@ -3,7 +3,7 @@
 // advances every in-game midnight. Also draws the little 12-hour HUD clock.
 // It runs after game.js updateSky (which advances G.clock and sets the base sky colours / light levels).
 import * as THREE from 'three';
-import { CLOUD_GLSL, cloudUniforms, updateClouds } from './clouds.js'; // painted clouds
+import { CLOUD_GLSL, CLOUD_SAMPLE_GLSL, cloudUniforms, updateClouds, makeCloudBake } from './clouds.js'; // painted clouds (baked)
 
 const KEY = 'maple-grove-offleash-sky';
 // Real lunar cycle: the moon starts at today's real phase (from the reference new moon of
@@ -29,7 +29,8 @@ const FRAG = `
   float h3(vec3 p){ return fract(sin(dot(p, vec3(127.1,311.7,74.7))) * 43758.5453); }
   float n(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x), mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x), f.y); }
   float fbm(vec2 p){ float s=0.0,a=0.5; for(int i=0;i<4;i++){ s+=n(p)*a; p*=2.03; a*=0.5; } return s; }
-  ${CLOUD_GLSL}
+  ${CLOUD_SAMPLE_GLSL}
+  CLOUD_DIRECT
   void main(){
     vec3 d = normalize(vDir);
     float y = max(d.y, 0.0);
@@ -72,7 +73,7 @@ const FRAG = `
     }
     col += vec3(0.32, 0.32, 0.48) * pow(max(md, 0.0), 260.0) * uMoonGlow + vec3(0.06, 0.06, 0.1) * pow(max(md, 0.0), 24.0) * uMoonGlow;
     // painted clouds (clouds.js): horizon cumulus banks + drifting puffs, coloured by the time of day
-    col = paintClouds(col, d, sd);
+    vec4 cl = CLOUD_PICK; col = col * (1.0 - cl.a) + cl.rgb;
     gl_FragColor = vec4(col, 1.0);
   }`;
 
@@ -103,9 +104,14 @@ export function makeDayNight(o) {
   Object.assign(u, {
     uSunDir: { value: new THREE.Vector3(0, -1, 0) }, uGlow: { value: new THREE.Color() }, uSunCol: { value: new THREE.Color() }, uCover: u.uCover || { value: 0 },
     uStarAng: { value: 0 }, uSunVis: { value: 0 }, uMoonVis: { value: 1 }, uMoonGlow: { value: 1 },
-    ...cloudUniforms(),
+    ...cloudUniforms(), uCDirect: { value: 0 },
   });
-  sky.mesh.material.fragmentShader = FRAG; sky.mesh.material.needsUpdate = true;
+  // the headless QA tool also compiles the old per-pixel clouds (uCDirect = 1) to compare against the baked texture; the game never does
+  sky.mesh.material.fragmentShader = window.QA
+    ? FRAG.replace('CLOUD_DIRECT', CLOUD_GLSL + '\n  uniform float uCDirect;').replace('CLOUD_PICK', 'uCDirect > 0.5 ? paintClouds(d, sd) : skyClouds(d)')
+    : FRAG.replace('CLOUD_DIRECT', '').replace('CLOUD_PICK', 'skyClouds(d)'); sky.mesh.material.needsUpdate = true;
+  const cloudBake = makeCloudBake(u); let bakeClock = -99, bakeDay = -1;
+  sky.mesh.onBeforeRender = (r) => { cloudBake.renderer = r; };   // the bake borrows the game's renderer (no extra game.js hook)
 
   // ---- HUD: little 12-hour clock with a dial, a sun/moon marker, the date and the moon phase ----
   const css = document.createElement('style');
@@ -192,6 +198,7 @@ export function makeDayNight(o) {
     setDay(d) { day = Math.max(1, d | 0); persist(); lastMin = -1; lastIcon = -1; },
     jump(h) { lastClock = h; lastMin = -1; },
     sunDir, moonDir,
+    clouds: cloudBake,   // qa: the baked cloud texture
     look: { day: 1, dusk: 0, night: 0 },   // gfx.js outdoor grade (game.js copies it to the post pass)
     update(nightK) {
       const h = G.clock;
@@ -226,6 +233,8 @@ export function makeDayNight(o) {
       moon.position.copy(moonDir).multiplyScalar(100); moon.position.y = Math.max(6, moon.position.y);
       grade(e, low, lit * mUp, nightK);
       updateClouds(u, { day, e, dusk: api.look.dusk, nightK, moonLit: lit * mUp, sunDir, moonDir });
+      const jump = Math.abs(h - bakeClock) > 0.2 && Math.abs(h - bakeClock) < 23.8 || day !== bakeDay;   // time menu / new day: repaint all at once
+      cloudBake.step(jump); bakeClock = h; bakeDay = day;
       drawHud(h, phase);
     },
   };
