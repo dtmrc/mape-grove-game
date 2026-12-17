@@ -1,5 +1,5 @@
 // Car radio for Maple Grove: Off Leash. Everything is synthesized WebAudio (no audio files, no real songs):
-// four music stations that write their own original songs from a seed (country, synth pop, lo-fi, garage rock),
+// four music stations (off for now: RADIO_MUSIC_ENABLED) that write their own original songs from a seed (country, synth pop, lo-fi, garage rock),
 // a talk station, and in a police cruiser the PD scanner (squelch, static, dispatcher chatter with captions).
 // Stations keep "playing" while you listen to another one: each song is placed on a station clock, so switching
 // back lands mid-song like real radio. Only the station you hear is scheduled (about 0.3 s ahead), so the cost is
@@ -9,6 +9,9 @@
 import { Sfx } from './sfx.js';
 
 export const RADIO_ENABLED = true;
+// diet 2026-12-17: "get rid of the music on the radio for now". The four music stations are off the dial while this
+// is false (AM talk, RADIO OFF and the cruiser scanner stay). Set true to bring them back; the song engine is untouched.
+export const RADIO_MUSIC_ENABLED = false;
 
 const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
 function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -342,7 +345,9 @@ export function makeRadioEngine(ctx, out, opts = {}) {
 // ---------------- in-game radio (UI, input, car hook) ----------------
 export function makeRadio({ P, G, hit, down, isTouch }) {
   let eng = null, list = null, idx = 0, last = 0, inCar = null, nameT = 0, shownSong = null, capShown = null;
-  let pick0 = Math.floor(Math.random() * 4);   // first civilian car starts on a random music station
+  // the dial: every station, minus the music ones while RADIO_MUSIC_ENABLED is off
+  const DIAL = STATIONS.map((_, i) => i).filter((i) => RADIO_MUSIC_ENABLED || !STATIONS[i].bpm);
+  let pick0 = RADIO_MUSIC_ENABLED ? Math.floor(Math.random() * 4) : DIAL[0];   // first civilian car starts on a random music station (talk when music is off)
   const el = document.createElement('div'); el.id = 'radio';
   el.style.cssText = `position:absolute;left:50%;${isTouch ? '' : 'top:58px;'}transform:translateX(-50%);text-align:center;pointer-events:none;opacity:0;transition:opacity .3s;font-size:30px;line-height:1;white-space:nowrap;`;
   const nm = document.createElement('div'), sub = document.createElement('div'), cap = document.createElement('div');
@@ -394,7 +399,7 @@ export function makeRadio({ P, G, hit, down, isTouch }) {
   }
   function enter(c) {
     const e = ensure(); if (!e) return;
-    list = isCruiser(c) ? ['scanner', ...STATIONS.map((_, i) => i)] : STATIONS.map((_, i) => i);
+    list = isCruiser(c) ? ['scanner', ...DIAL] : DIAL.slice();
     let start = isCruiser(c) ? 0 : list.indexOf(pick0 >= 0 ? pick0 : last);
     if (pick0 >= 0) { last = pick0; pick0 = -1; }
     if (start < 0) start = 0;
@@ -408,7 +413,7 @@ export function makeRadio({ P, G, hit, down, isTouch }) {
     eng.set(-1, t);
   }
   const api = {
-    station: null, engine: null, stations: STATIONS, unlock: () => Sfx.unlock(),
+    station: null, engine: null, stations: STATIONS, music: RADIO_MUSIC_ENABLED, dial: DIAL.map((i) => STATIONS[i].id), unlock: () => Sfx.unlock(),
     next() { if (inCar && list) tune(idx + 1); }, set(i) { if (inCar && list) tune(i); },
     tap() { Sfx.unlock(); want = true; },      // dash RADIO button: next station (turns it back on when off)
     power, volume, get on() { return on; }, get level() { return level; }, get inCar() { return !!inCar; },
