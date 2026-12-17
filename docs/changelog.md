@@ -1,5 +1,21 @@
 # Changelog
 
+## 2026-12-17: town music, day and night (music.js) (on main, test page only)
+- diet: music in the town by day and by night, tracker style (small samples + note patterns, like PS1/PS2 games).
+  Mood references: night = Halftribe "Anagram" (airy ambient synths), day = Upright T-Rex Music "Buzzing Bramble"
+  (playful acoustic). Both pieces are original; only the mood and instrument palette follow the references.
+- Day "Bramble Lane": F major, 116 bpm, ukulele strums, pizzicato bass, marimba, glockenspiel bee-buzz grace notes,
+  soft flute lead, snaps, shaker, woodblock. Night "Porch Light Static": D lydian, 78 bpm, chorused pads, glass plucks
+  through a delay, sub bass, a soft half-time beat with ticks, slow swell lead, air hiss. 8-bar sections add and drop
+  layers; the song loops past its intro, and arp/strum patterns vary per pass.
+- No audio files: 16 instrument samples are synthesized at 22 kHz at load (~0.15 s), one synthesized reverb + one delay.
+  About 10-20 live voices, capped at 40. Through Sfx.audio() and its master, so mute applies.
+- Day 6 AM-7 PM, night 8 PM-5 AM, short quiet crossovers by the game clock. Fades out within 60 m past the town box,
+  silent indoors and in jail, off while the car radio plays (75 % in a car with the radio off), ducked in dialogs,
+  the pause menu and police heat. Pause > SETTINGS > Music ON/OFF. Debug: window.__MUSIC.
+- QA suite 35-music; offline renders: node tools/music/preview.cjs [secs] -> qa-out/music/{day,night}.wav.
+  Radio suite: the "notes get scheduled" check now tries the next station when one sits in its between-songs gap.
+
 ## 2026-12-07: crashing into buildings feels real (wallcrash.js) (on main, test page only)
 - diet: "make it more realistic if i drive into a building".
 - Before: walls bounced the car back at about a third of its speed and nothing else happened.

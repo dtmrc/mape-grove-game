@@ -20,9 +20,14 @@ module.exports = {
     check('R cycles through every station and wraps around', new Set(r.seen).size === 6 && r.seen[6] === r.first, r);
     // let real audio time run so the scheduler queues steps
     await S.js(async () => { while (window.__RADIO.station !== 'country') await window.QA.key('r', 1, { render: false }); });
-    const p0 = await S.js(() => window.__RADIO.engine.played);
-    for (let i = 0; i < 8; i++) { await wait(150); await S.js(() => window.QA.step(1, { render: false })); }
-    const p1 = await S.js(() => ({ played: window.__RADIO.engine.played, ctx: window.__RADIO.engine.vol.context.state }));
+    // a station may sit in the gap between two songs (DJ sting) for a few seconds: try the next station then
+    let p0 = 0, p1 = null;
+    for (let tries = 0; tries < 4 && !(p1 && p1.played > p0); tries++) {
+      if (tries) await S.js(async () => { await window.QA.key('r', 1, { render: false }); });
+      p0 = await S.js(() => window.__RADIO.engine.played);
+      for (let i = 0; i < 8; i++) { await wait(150); await S.js(() => window.QA.step(1, { render: false })); }
+      p1 = await S.js(() => ({ played: window.__RADIO.engine.played, ctx: window.__RADIO.engine.vol.context.state, st: window.__RADIO.station }));
+    }
     check('music notes get scheduled while driving', p1.ctx !== 'running' || p1.played > p0, { p0, ...p1 });
     const out = await S.js(async () => { await window.QA.leaveCar(); window.QA.step(2, { render: false }); return { st: window.__RADIO.station, kind: window.__RADIO.engine.kind }; });
     check('the radio stops on foot', out.st === null && out.kind === null, out);
