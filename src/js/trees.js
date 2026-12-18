@@ -23,12 +23,12 @@ function shade(g, y0, y1, rad, k = 1, lo = 0.62, hi = 1.14) {
 }
 
 /** A lumpy, flat-shaded ball: an icosahedron whose corners are pushed in and out (consistently, so it stays closed). */
-function lump(r, detail, seed, sy = 0.88, jit = 0.17, j0 = 0.9) {
+function lump(r, detail, seed, sy = 0.88) {
   const g = new THREE.IcosahedronGeometry(r, detail);
   const p = g.attributes.position;
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-    const k = j0 + jit * hash(Math.round(x * 40), Math.round(z * 40) + Math.round(y * 40) * 7, seed);
+    const k = 0.9 + 0.17 * hash(Math.round(x * 40), Math.round(z * 40) + Math.round(y * 40) * 7, seed);
     p.setXYZ(i, x * k, y * k * sy, z * k);
   }
   // soft (spherical) normals: an irregular silhouette, shaded like a leafy mass rather than a rock
@@ -97,54 +97,8 @@ export function pineCrown(x, z, s, lite) {
   return g;
 }
 
-/** A cheap ragged needle tuft (12 triangles): a jittered six-pointed double pyramid, soft normals. For far / deep-forest pines. */
-function tuft(r, seed, sy) {
-  const rim = [], P = [];
-  for (let j = 0; j < 6; j++) {
-    const a = (j / 6) * Math.PI * 2 + (hash(j, seed, 1) - 0.5) * 0.6, rr = r * (0.65 + 0.55 * hash(j, seed, 2));
-    rim.push([Math.cos(a) * rr, (hash(j, seed, 3) - 0.5) * 0.5 * r * sy, Math.sin(a) * rr]);
-  }
-  const top = [0, r * sy * 0.95, 0], bot = [0, -r * sy * 0.6, 0];
-  for (let j = 0; j < 6; j++) { const A = rim[j], B = rim[(j + 1) % 6]; P.push(...top, ...B, ...A, ...bot, ...A, ...B); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
-  const n = new Float32Array(P.length);
-  for (let i = 0; i < P.length; i += 3) { const x = P[i], y = P[i + 1] / sy, z = P[i + 2], l = Math.hypot(x, y, z) || 1; n[i] = x / l; n[i + 1] = y / l; n[i + 2] = z / l; }
-  g.setAttribute('normal', new THREE.BufferAttribute(n, 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(P.length / 3 * 2).map((_, i) => (i % 2 ? P[(i >> 1) * 3 + 1] : P[(i >> 1) * 3] + P[(i >> 1) * 3 + 2]) * 0.3), 2));
-  return g;
-}
-
-/** Loblolly / shortleaf pine (diet 2026-12-18: "Texas piney woods of northeast Texas"): a tall, straight, bare trunk with
- *  the crown only up top, an open, irregular cluster of flattish needle tufts rather than a Christmas-tree cone.
- *  Returns { trunkH, crownY, top, parts: [{ g, tint }] (leaves), limbs: [geometry] (bark) }, all local to the tree base. */
-export function loblollyCrown(x, z, s, lite) {
-  const h = (k) => hash(x, z, 200 + k);
-  const crownY = (5.6 + h(0) * 2.4) * s, top = crownY + (2.4 + h(1) * 1.2) * s, trunkH = top - 0.9 * s;
-  const parts = [], limbs = [];
-  const n = lite ? 3 : 4, a0 = h(2) * 6.28;
-  for (let k = 0; k < n; k++) {
-    const last = k === n - 1;   // the top tuft sits on the leader
-    const a = a0 + k * 2.39 + (h(10 + k) - 0.5) * 0.7, off = last ? 0.1 * s : (0.7 + h(20 + k) * 0.9) * s;
-    const y = last ? top - 0.55 * s : crownY + (0.2 + (k / n) * 0.75 + (h(30 + k) - 0.5) * 0.25) * (top - crownY);
-    const r = (last ? 0.7 : 0.72 + h(40 + k) * 0.38) * s;   // spiky, ragged needle tufts: an open crown with sky between
-    const g = lite ? tuft(r * 1.1, 11 + k + ((h(80) * 50) | 0), 0.62) : lump(r, 0, 11 + k, 0.62, 0.75, 0.6); g.rotateY(h(50 + k) * 6.28); g.translate(Math.cos(a) * off, y, Math.sin(a) * off);
-    parts.push({ g: shade(g, crownY - 0.6 * s, top, 1.9 * s, 0.94 + h(60 + k) * 0.12, 0.5, 1.16), tint: k % 2 ? 0xe4f0d4 : 0xffffff });
-    if (!lite && !last) {   // a bare limb out to the tuft
-      const len = Math.max(0.3, off - 0.2 * s), lg = new THREE.CylinderGeometry(0.035 * s, 0.07 * s, len, 4, 1, true);
-      lg.rotateZ(Math.PI / 2 - 0.35); lg.translate(len / 2, 0, 0); lg.rotateY(-a); lg.translate(0, y - 0.35 * s, 0);
-      limbs.push(lg);
-    }
-  }
-  if (!lite) for (let k = 0; k < 1; k++) {   // a dead lower stub, typical of self-pruned pines
-    const a = h(70 + k) * 6.28, len = (0.35 + h(72 + k) * 0.4) * s, lg = new THREE.CylinderGeometry(0.02 * s, 0.04 * s, len, 3, 1, true);
-    lg.rotateZ(Math.PI / 2 - 0.2); lg.translate(len / 2, 0, 0); lg.rotateY(-a); lg.translate(0, crownY * (0.45 + 0.3 * k), 0);
-    limbs.push(lg);
-  }
-  return { trunkH, crownY, top, parts, limbs };
-}
-
 /** A bush: one jittered, soft-shaded lump with a darker base. ry = the turn world.js already rolls for it. */
-export function bushCrown(x, z, s, ry, detail = 1) {
-  const g = lump(0.72 * s, detail, 3 + ((hash(x, z, 7) * 9) | 0), 0.8); g.rotateY(ry); g.translate(0, 0.45 * s, 0);
+export function bushCrown(x, z, s, ry) {
+  const g = lump(0.72 * s, 1, 3 + ((hash(x, z, 7) * 9) | 0), 0.8); g.rotateY(ry); g.translate(0, 0.45 * s, 0);
   return shade(g, 0, 1.05 * s, 0.75 * s, 1, 0.55, 1.12);
 }
