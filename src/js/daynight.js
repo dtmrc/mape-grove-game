@@ -110,7 +110,7 @@ export function makeDayNight(o) {
   sky.mesh.material.fragmentShader = window.QA
     ? FRAG.replace('CLOUD_DIRECT', CLOUD_GLSL + '\n  uniform float uCDirect;').replace('CLOUD_PICK', 'uCDirect > 0.5 ? paintClouds(d, sd) : skyClouds(d)')
     : FRAG.replace('CLOUD_DIRECT', '').replace('CLOUD_PICK', 'skyClouds(d)'); sky.mesh.material.needsUpdate = true;
-  const cloudBake = makeCloudBake(u); let bakeClock = -99, bakeDay = -1;
+  const cloudBake = makeCloudBake(u); let bakeClock = -99, bakeDay = -1, bakeForced;
   sky.mesh.onBeforeRender = (r) => { cloudBake.renderer = r; };   // the bake borrows the game's renderer (no extra game.js hook)
 
   // ---- HUD: little 12-hour clock with a dial, a sun/moon marker, the date and the moon phase ----
@@ -232,8 +232,9 @@ export function makeDayNight(o) {
       sun.position.copy(sunDir).multiplyScalar(100); sun.position.y = Math.max(8, sun.position.y);
       moon.position.copy(moonDir).multiplyScalar(100); moon.position.y = Math.max(6, moon.position.y);
       grade(e, low, lit * mUp, nightK);
-      updateClouds(u, { day, e, dusk: api.look.dusk, nightK, moonLit: lit * mUp, sunDir, moonDir });
-      const jump = Math.abs(h - bakeClock) > 0.2 && Math.abs(h - bakeClock) < 23.8 || day !== bakeDay;   // time menu / new day: repaint all at once
+      updateClouds(u, { day, clock: h, e, dusk: api.look.dusk, nightK, moonLit: lit * mUp, sunDir, moonDir });
+      const jump = Math.abs(h - bakeClock) > 0.2 && Math.abs(h - bakeClock) < 23.8 || day !== bakeDay || window.__CLOUDS !== bakeForced;
+      bakeForced = window.__CLOUDS;   // qa/dev: a forced cloud type repaints at once   // time menu / new day: repaint all at once
       cloudBake.step(jump); bakeClock = h; bakeDay = day;
       drawHud(h, phase);
     },

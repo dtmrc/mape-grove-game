@@ -9,7 +9,7 @@ import * as THREE from 'three';
 // GLSL: needs h(), n(), fbm(); paintClouds(d, sd) returns premultiplied colour + coverage.
 export const CLOUD_GLSL = /* glsl */`
   uniform vec3 uCLit, uCShade, uCLight;
-  uniform float uCAmt, uCTall, uCPuff, uCSeed;
+  uniform float uCAmt, uCTall, uCPuff, uCPSize, uCCirrus, uCSheet, uCSeed;
   // periodic value noise + round "lobe" noise (cellular), so cumulus wrap seamlessly round the horizon
   float hP(vec2 i, float N){ i.x = mod(i.x, N); return h(i); }
   float nP(vec2 p, float N){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(hP(i,N),hP(i+vec2(1,0),N),f.x), mix(hP(i+vec2(0,1),N),hP(i+vec2(1,1),N),f.x), f.y); }
@@ -26,7 +26,7 @@ export const CLOUD_GLSL = /* glsl */`
   float cuH(float u){
     float bank = smoothstep(0.6 - uCAmt * 0.45, 0.86 - uCAmt * 0.35, nP(vec2(u * 7.0, uCSeed), 7.0));
     float tow = 0.3 + 0.7 * nP(vec2(u * 19.0, uCSeed + 9.0), 19.0);
-    return bank * (0.08 + uCTall * 0.40 * tow);
+    return bank * smoothstep(0.0, 0.12, uCAmt) * (0.08 + uCTall * 0.40 * tow);   // uCAmt 0: no banks at all
   }
   float cuD(float u, float y){
     float H = cuH(u);
@@ -37,7 +37,7 @@ export const CLOUD_GLSL = /* glsl */`
   float puD(vec2 p){
     float m = n(p * 0.35 + uCSeed * 3.1);                                      // which parts of the sky get clouds
     float b = fbm(p * 0.6 + uCSeed) + 0.22 * lobes(p * 1.3, 1e4) + 0.08 * lobes(p * 3.1, 1e4) - 0.15;
-    return b * (0.55 + 0.6 * m) - (0.62 - uCPuff * 0.22 - uCover * 0.25);
+    return b * (0.55 + 0.6 * m) - (0.74 - uCPuff * 0.34 - uCover * 0.25);
   }
   // premultiplied "over": acc.rgb = colour * coverage, acc.a = coverage
   vec4 cPaint(vec4 acc, float D, float L, float sd, float k){
@@ -55,14 +55,30 @@ export const CLOUD_GLSL = /* glsl */`
     vec4 col = vec4(0.0);
     float wind = uTime * 0.004;
     float grain = 0.95 + 0.10 * n(d.xz / (abs(d.y) + 0.3) * 55.0);             // paper grain
-    // puffs higher up
-    if (d.y > 0.1) {
-      vec2 p = d.xz / (d.y + 0.12) * 1.1 + vec2(wind * 3.0, wind);
+    // a thin hazy layer, high and far: broad soft patches, mostly see-through
+    if (uCSheet > 0.01 && d.y > -0.02) {
+      vec2 p = d.xz / (d.y + 0.1) * 0.3 + vec2(wind * 2.0, 0.0);
+      float s = fbm(p + uCSeed * 0.7 + 11.0);
+      float D = (s - (0.62 - uCSheet * 0.35)) * 0.5;
+      if (D > 0.0) col = cPaint(col, D, (0.45 + (s - 0.5) * 0.6) * grain, sd, (0.3 + 0.35 * uCSheet) * smoothstep(-0.02, 0.15, d.y));
+    }
+    // thin high wisps (cirrus): long combed streaks
+    if (uCCirrus > 0.01 && d.y > 0.04) {
+      vec2 p = d.xz / (d.y + 0.06) * 0.9 + vec2(wind * 5.0, wind * 1.5);
+      vec2 q = vec2(p.x * 0.8 + p.y * 0.6, -p.x * 0.6 + p.y * 0.8);
+      float st = fbm(vec2(q.x * 0.9, q.y * 7.0) + vec2(fbm(p * 0.7) * 2.0, 0.0) + uCSeed * 2.0);   // fine combed streaks, a little bent
+      float m = fbm(p * 0.3 + uCSeed * 1.3 + 5.0);
+      float D = st * (0.4 + 0.9 * m) - (0.78 - uCCirrus * 0.3);
+      if (D > 0.0) col = cPaint(col, D * 0.8, 0.8 * grain, sd, 0.6 * smoothstep(0.04, 0.25, d.y));
+    }
+    // puffs higher up (uCPSize > 1: smaller, more numerous pieces)
+    if (d.y > 0.1 && uCPuff > 0.01) {
+      vec2 p = d.xz / (d.y + 0.12) * 1.1 * uCPSize + vec2(wind * 3.0, wind);
       float D = puD(p);
       if (D > -0.02) {
         vec2 o = normalize(uCLight.xz + vec2(1e-4)) * 0.22;
         float L = 0.55 + (D - puD(p + o)) * 4.0 + uCLight.y * 0.2;
-        col = cPaint(col, D * 1.6, L * grain, sd, smoothstep(0.1, 0.3, d.y));
+        col = cPaint(col, D * 1.6, L * grain, sd, smoothstep(0.1, 0.3, d.y) * smoothstep(0.0, 0.12, uCPuff));
       }
     }
     // cumulus banks on the horizon
@@ -83,7 +99,7 @@ export const CLOUD_GLSL = /* glsl */`
 
 export const cloudUniforms = () => ({
   uCLit: { value: new THREE.Color(1, 0.94, 0.82) }, uCShade: { value: new THREE.Color(0.36, 0.45, 0.66) }, uCLight: { value: new THREE.Vector3(0, 1, 0) },
-  uCAmt: { value: 0.6 }, uCTall: { value: 0.6 }, uCPuff: { value: 0.5 }, uCSeed: { value: 0 },
+  uCAmt: { value: 0.6 }, uCTall: { value: 0.6 }, uCPuff: { value: 0.5 }, uCPSize: { value: 1 }, uCCirrus: { value: 0 }, uCSheet: { value: 0 }, uCSeed: { value: 0 },
 });
 
 const C = (r, g, b) => new THREE.Color().setRGB(r, g, b);
@@ -94,17 +110,40 @@ const PAL = {
 };
 const hash = (x) => { const s = Math.sin(x * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
 const _l = new THREE.Color(), _s = new THREE.Color();
+
+// Cloud weather (diet 2026-12-18: "sometimes present, sometimes not at all, sometimes thin, sometimes sparse").
+// The sky picks a type every SLOT_H in-game hours and drifts into the next one over BLEND_H hours.
+// amt/tall = horizon cumulus banks, puff/psize = puffs overhead (psize > 1: smaller pieces), cirrus = thin wisps, sheet = hazy layer
+export const CLOUD_TYPES = {
+  clear:     { w: 14, amt: 0,    tall: 0,    puff: 0,    psize: 1,   cirrus: 0,    sheet: 0 },
+  few:       { w: 16, amt: 0,    tall: 0.2,  puff: 0.3,  psize: 2.2, cirrus: 0,    sheet: 0 },
+  wisps:     { w: 14, amt: 0,    tall: 0,    puff: 0,    psize: 1,   cirrus: 0.85, sheet: 0.1 },
+  sparse:    { w: 14, amt: 0.25, tall: 0.15, puff: 0.2,  psize: 1.6, cirrus: 0.3,  sheet: 0 },
+  scattered: { w: 16, amt: 0.4,  tall: 0.35, puff: 0.55, psize: 1.3, cirrus: 0.15, sheet: 0 },
+  towering:  { w: 12, amt: 0.9,  tall: 0.95, puff: 0.35, psize: 1,   cirrus: 0,    sheet: 0 },
+  hazy:      { w: 10, amt: 0.15, tall: 0.15, puff: 0.15, psize: 1.2, cirrus: 0.35, sheet: 0.75 },
+};
+const TYPE_NAMES = Object.keys(CLOUD_TYPES), KEYS = ['amt', 'tall', 'puff', 'psize', 'cirrus', 'sheet'];
+const SLOT_H = 5, BLEND_H = 1.5, W_SUM = TYPE_NAMES.reduce((a, k) => a + CLOUD_TYPES[k].w, 0);
+function typeAt(slot) {
+  if (window.__CLOUDS && CLOUD_TYPES[window.__CLOUDS]) return window.__CLOUDS;   // qa / dev: force a type
+  let r = hash(slot * 1.618 + 0.37) * W_SUM;
+  for (const k of TYPE_NAMES) { r -= CLOUD_TYPES[k].w; if (r < 0) return k; }
+  return 'few';
+}
+export const cloudState = { type: 'few', next: 'few', blend: 0 };
 let lastDay = -1;
 
-/** o: { day, e (sun height), dusk 0..1, nightK, moonLit 0..1, sunDir, moonDir } */
+/** o: { day, clock, e (sun height), dusk 0..1, nightK, moonLit 0..1, sunDir, moonDir } */
 export function updateClouds(u, o) {
-  if (o.day !== lastDay) {
-    lastDay = o.day; const d = o.day;
-    u.uCSeed.value = hash(d) * 97.0;
-    u.uCAmt.value = 0.2 + 0.75 * hash(d + 0.31);     // some days a few banks, some days a big wall of cumulus
-    u.uCTall.value = 0.25 + 0.75 * hash(d + 0.57);
-    u.uCPuff.value = 0.1 + 0.8 * hash(d + 0.83);
-  }
+  if (o.day !== lastDay) { lastDay = o.day; u.uCSeed.value = hash(o.day) * 97.0; }   // new shapes each day
+  const t = (o.day - 1) * 24 + o.clock, slot = Math.floor(t / SLOT_H), into = t - slot * SLOT_H;
+  const a = typeAt(slot), b = typeAt(slot + 1), k = THREE.MathUtils.smoothstep(into, SLOT_H - BLEND_H, SLOT_H);
+  cloudState.type = a; cloudState.next = b; cloudState.blend = k;
+  const A = CLOUD_TYPES[a], B = CLOUD_TYPES[b], j = (hash(slot + 0.5) - 0.5) * 0.2;   // a little jitter so two "scattered" slots differ
+  const v = (key) => Math.max(0, A[key] + (B[key] - A[key]) * k + (A[key] > 0 ? j : 0));
+  u.uCAmt.value = v('amt'); u.uCTall.value = v('tall'); u.uCPuff.value = v('puff'); u.uCPSize.value = Math.max(0.6, v('psize'));
+  u.uCCirrus.value = v('cirrus'); u.uCSheet.value = v('sheet');
   const night = 1 - THREE.MathUtils.smoothstep(o.e, -0.24, -0.04);
   _l.copy(PAL.dayLit).lerp(PAL.duskLit, o.dusk);
   _s.copy(PAL.dayShade).lerp(PAL.duskShade, o.dusk);
@@ -154,18 +193,20 @@ export function makeCloudBake(u) {
   let next = 0;
   function draw(y0, h) {
     rt.viewport.set(0, 0, BAKE_W, BAKE_H); rt.scissor.set(0, y0, BAKE_W, h);
+    renderer.setRenderTarget(rt);   // three applies rt.scissor only when the target is bound, so bind after setting it
     renderer.render(scene, cam);
   }
-  let renderer = null, fresh = true;
+  let renderer = null, fresh = true, pending = true;
   return {
     rt,
     set renderer(r) { renderer = r; },
     get renderer() { return renderer; },
     step(full) {
-      if (!renderer) return;
-      if (fresh) { full = true; fresh = false; }
+      if (fresh || full) pending = true;
+      if (!renderer || (window.QA && window.QA.noRender)) return;   // the QA tool skips draw calls on most frames: wait for a drawn one
+      full = pending; pending = false; fresh = false;
       const prev = renderer.getRenderTarget(), ac = renderer.autoClear;
-      renderer.setRenderTarget(rt); renderer.autoClear = false;
+      renderer.autoClear = false;
       if (full) { draw(0, BAKE_H); next = 0; } else { draw(next * rows, rows); next = (next + 1) % BAKE_STRIPS; }
       renderer.autoClear = ac; renderer.setRenderTarget(prev);
     },
