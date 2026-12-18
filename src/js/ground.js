@@ -43,7 +43,7 @@ const FRAG_MIX = /* glsl */`
     c = mix(c, cd * vec3(0.42, 0.35, 0.28), wa.a);
     c = mix(c, ca, wb.r);
     c = mix(c, cs, wb.g);
-    c = mix(c, cl * vec3(0.55, 0.42, 0.26), wb.b);
+    c = mix(c, mix(cl * vec3(0.55, 0.42, 0.26), vec3(dot(cl, vec3(0.33))) * vec3(1.05, 0.6, 0.3), 0.55), wb.b);   // pine straw: rusty orange-brown needles over leaf litter
     c = mix(c, gr * vec3(1.4, 1.12, 0.48), wb.a);
     diffuseColor.rgb = c;
   }

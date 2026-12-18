@@ -22,7 +22,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { lambert, phong, basic, rnd, rndSeed } from './gfx.js';
 import { HOUSES, SIGN, MODEL_IDS, houseGeo, houseTex, houseMat, houseSpot } from './houses.js';
 import { buildRoofs, roofTop, slabTop } from './rooftops.js';   // walkable roofs
-import { roundCrown, pineCrown, bushCrown } from './trees.js';   // render pass: faceted, shaded tree crowns
+import { roundCrown, pineCrown, bushCrown, loblollyCrown, hash as thash } from './trees.js';   // render pass: faceted, shaded tree crowns
 import { makeRV, makeCar } from './models.js';
 import { initRoads } from './roads.js';
 import { flowRoads } from './roadflow.js';
@@ -404,9 +404,10 @@ function tree(x, z, s = 1, o = {}) {
 function tree0(x, z, s, o) {
   // o.lite: a deep-forest tree (open-ended cones, 5-sided trunk, no ground shadow decal): ~35 triangles instead of ~110
   const L = !!o.lite;
+  const kind = o.kind ?? (R() < 0.5 ? 'round' : 'pine');
+  if (kind === 'pine') return loblolly(x, z, s, o, L);   // piney woods (diet 2026-12-18)
   if (!L) shadow(x + 0.6, z + 0.4, 5.2 * s, 5.2 * s);
   addS(new THREE.CylinderGeometry(0.16 * s, 0.26 * s, 2.2 * s, L ? 5 : 7, 1, true), 'bark', 0xffffff, x, 1.1 * s, z);   // open ends: hidden in the crown / ground
-  const kind = o.kind ?? (R() < 0.5 ? 'round' : 'pine');
   const tint = new THREE.Color(o.tint ?? 0xffffff), hv = Math.sin(x * 3.1 + z * 7.7) * 0.5 + 0.5;   // a touch of per-tree hue drift
   tint.multiply(new THREE.Color().setRGB(0.94 + hv * 0.1, 0.97 + (1 - hv) * 0.05, 0.92 + (1 - hv) * 0.08));
   if (kind === 'round') {
@@ -414,6 +415,23 @@ function tree0(x, z, s, o) {
     for (const p of roundCrown(x, z, s, L, r0, r1)) addS(p.g, 'leaves', tint.clone().multiply(new THREE.Color(p.tint)), x, 0, z);
   } else addS(pineCrown(x, z, s, L), 'leaves', tint.clone().multiply(new THREE.Color(0xdcf4d4)), x, 0, z);
   if (!o.nocol) colliders.push({ cx: x, cz: z, r: 0.4 * s, h: 6, tree: true, top: (kind === 'round' ? 5.2 : s > 1.2 ? 6.1 : 5.3) * s, pr: (kind === 'round' ? 1.1 : 0.8) * s, ...(o.ng ? { ng: true } : {}) });   // top: the climbable perch (climb.js)
+}
+/** East Texas loblolly / shortleaf pine: tall bare reddish trunk, open tufted crown up top (trees.js loblollyCrown).
+ *  No R() calls here (the town's seeded layout must not shift): variation comes from a hash of the position. */
+function loblolly(x, z, s, o, L) {
+  const c = loblollyCrown(x, z, s, L), hv = thash(x, z, 9);
+  if (!L) shadow(x + 0.5, z + 0.35, 3.6 * s, 3.6 * s);
+  const bark = new THREE.Color().setRGB(1.5, 1.08, 0.86).lerp(new THREE.Color().setRGB(1.3, 0.98, 0.8), hv);   // reddish-brown plated bark
+  addS(new THREE.CylinderGeometry(0.1 * s, 0.24 * s, c.trunkH, L ? 5 : 7, 1, true), 'bark', bark, x, c.trunkH / 2, z);
+  for (const g of c.limbs) addS(g, 'bark', bark, x, 0, z);
+  const tint = new THREE.Color(o.tint ?? 0xffffff).multiply(new THREE.Color().setRGB(1.12, 1.24, 0.98));   // olive needles, a touch yellow-green
+  tint.multiply(new THREE.Color().setRGB(0.95 + hv * 0.08, 0.97 + (1 - hv) * 0.04, 0.9 + (1 - hv) * 0.06));
+  for (const p of c.parts) addS(p.g, 'leaves', tint.clone().multiply(new THREE.Color(p.tint)), x, 0, z);
+  if (o.under && thash(x, z, 5) < 0.45) {   // understory under the tall pines: yaupon thickets / a young sweetgum
+    const a = thash(x, z, 6) * 6.28, d = 1.6 + thash(x, z, 7) * 1.4, bx = x + Math.cos(a) * d, bz = z + Math.sin(a) * d;
+    addS(bushCrown(bx, bz, (0.8 + thash(x, z, 8) * 0.7) * s * 0.7, a, 0), 'leaves', thash(x, z, 4) < 0.5 ? 0x84a870 : 0x9aa868, bx, 0, bz);
+  }
+  if (!o.nocol) colliders.push({ cx: x, cz: z, r: 0.3 * s, h: 6, tree: true, top: c.crownY + 0.4 * s, pr: 0.7 * s, ...(o.ng ? { ng: true } : {}) });   // top: the climbable perch (climb.js)
 }
 function deadTree(x, z, s = 1) {
   if (onRoad(x, z, 0.5 * s, true)) return;
@@ -2538,7 +2556,7 @@ function buildCountry() {
     if (glade > 0.72 || R() < 0.12 || R() > 0.25 + 0.75 * Math.min(1, woodsD(jx, jz) / 9) || !clear(jx, jz, 1.4)) continue;
     const q = R(), sc = r(1.15, 1.9);
     if (q < 0.17) deadTree0(jx, jz, sc * 0.85, { ...NG, lite: true });
-    else tree(jx, jz, sc, { ...(q < 0.88 ? { kind: 'pine', tint: [0x7a9480, 0x6e8a76, 0x86a088][(R() * 3) | 0] } : { kind: 'round', tint: 0x8a9a70 }), ...NG, lite: true });
+    else tree(jx, jz, sc, { ...(q < 0.88 ? { kind: 'pine', under: true, tint: [0x7a9480, 0x6e8a76, 0x86a088][(R() * 3) | 0] } : { kind: 'round', tint: 0x8a9a70 }), ...NG, lite: true });
   }
   // the woods on the map: row runs of 2 m cells (follows the ragged edge)
   for (let z = -60; z < LIMIT; z += 2) { let x0 = null;
