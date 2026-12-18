@@ -1,7 +1,7 @@
 // Tree crowns (render pass 2026-11-27): faceted low-poly canopies with baked vertex shading, built once per tree and
 // merged into world.js's 'leaves' bucket (no extra draw calls). Same or fewer triangles than the old crowns.
 //  - round: a clustered crown of 4-5 jittered lumps (irregular silhouette instead of two smooth balls)
-//  - pine: 3-4 stacked star-rimmed tiers that droop at the tips, with a closed underside on the lowest tier
+//  - pine: 3-4 stacked star-rimmed tiers that droop at the tips, each tier closed underneath
 // Shading lives in a 'color' attribute (world.js addS multiplies it by the tree's tint): darker underneath and in the
 // notches, lighter at the top, so crowns read as volumes even in flat light. Variation comes from a hash of the tree's
 // position, never from the town's seeded random sequence (that would move every prop placed after it).
@@ -66,7 +66,10 @@ export function pineCrown(x, z, s, lite) {
     const mx = (a[0] + b[0] + c[0]) / 3, mz = (a[2] + b[2] + c[2]) / 3;
     const dot = out === 'down' ? -ny : nx * mx + nz * mz + ny * 0.2;
     const L = dot < 0 ? [a, c, b] : [a, b, c], K = dot < 0 ? [ca, cc, cb] : [ca, cb, cc];
-    for (let i = 0; i < 3; i++) { P.push(...L[i]); U.push(L[i][0] * 0.24 + L[i][2] * 0.14, L[i][1] * 0.22 + L[i][2] * 0.1); C.push(K[i], K[i], K[i]); }
+    // UVs: each face mapped flat along its own width and height, so the needle texture lies evenly on every facet
+    // (one world-axis projection smeared it into long dark streaks on the facets that faced along that axis)
+    const hl = Math.hypot(nx, nz) || 1, tx = -nz / hl, tz = nx / hl;
+    for (let i = 0; i < 3; i++) { P.push(...L[i]); U.push((L[i][0] * tx + L[i][2] * tz) * 0.3, L[i][1] * 0.26); C.push(K[i], K[i], K[i]); }
   };
   for (let t = 0; t < tiers; t++) {
     const f = t / Math.max(1, tiers - 1);
@@ -84,10 +87,11 @@ export function pineCrown(x, z, s, lite) {
       const A = rim[j], B = rim[(j + 1) % segs];
       tri(apex, A.slice(0, 3), B.slice(0, 3), lit * 1.1, A[3] ? lit * 0.7 : lit * 0.84, B[3] ? lit * 0.7 : lit * 0.84, 'out');
     }
-    if (t === 0 && !lite) {   // underside of the lowest tier, so the tree isn't hollow from below
-      const c = [0, y0 + 0.5 * s, 0];
-      for (let j = 0; j < segs; j++) { const A = rim[j], B = rim[(j + 1) % segs]; tri(c, A.slice(0, 3), B.slice(0, 3), 0.42, 0.5, 0.5, 'down'); }
-    }
+    // underside of every tier, so the crown is solid from below instead of a stack of paper-thin cones (the trunk top
+    // and the sky showed through). Far/deep-woods (lite) trees close it through the notch corners only: 3 triangles a tier.
+    const c = [0, y0 + 0.5 * s, 0], dk = t === 0 ? 0.42 : 0.5;
+    if (!lite) for (let j = 0; j < segs; j++) { const A = rim[j], B = rim[(j + 1) % segs]; tri(c, A.slice(0, 3), B.slice(0, 3), dk, dk + 0.08, dk + 0.08, 'down'); }
+    else for (let j = 1; j < segs; j += 2) { const A = rim[j], B = rim[(j + 2) % segs]; tri(c, A.slice(0, 3), B.slice(0, 3), dk, dk + 0.08, dk + 0.08, 'down'); }
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));

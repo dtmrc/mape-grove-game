@@ -78,6 +78,7 @@ function addS(geo, key, color, x, y, z, ry = 0) {
   }
   g.userData.o = [x, z]; // engine: geometry origin (terrain anchor)
   g.userData.ck = chunkOf(x, z); // engine: which map chunk merges it
+  if (CUR_TREE) g.userData.tree = CUR_TREE;   // pruneTrees(): a tree a later building was put on top of
   (buckets[key] ||= []).push(g);
 }
 
@@ -401,7 +402,31 @@ function tree(x, z, s = 1, o = {}) {
   if (onRoad(x, z, 0.6 * s) || (WOODS_CLIP && woodsCut(x, z))) { const m = dropMark(); tree0(x, z, s, o); dropSince(m); return; }
   tree0(x, z, s, o);
 }
+/** Trees in progress / built (pruneTrees). A tree's pieces and collider carry its record. */
+let CUR_TREE = null; const TREES = [];
 function tree0(x, z, s, o) {
+  CUR_TREE = { x, z, s, cut: false }; TREES.push(CUR_TREE);
+  try { tree1(x, z, s, o); } finally { CUR_TREE = null; }
+}
+/** Tree clean-up (2026-12-18): drop the few trees whose crown grows into a building placed after them (a barn, two
+ *  houses). Runs once every builder is done; removes their pieces and collider, so nothing else moves. */
+function pruneTrees() {
+  const B = colliders.filter((b) => b.bld);
+  for (const t of TREES) {
+    const g = 1.2 * t.s;
+    for (const b of B) {
+      let hit;
+      if (b.hw !== undefined) { const dx = t.x - b.cx, dz = t.z - b.cz; hit = Math.abs(dx * b.c - dz * b.s) < b.hw + g && Math.abs(dx * b.s + dz * b.c) < b.hd + g; }
+      else if (b.x0 !== undefined) hit = t.x > b.x0 - g && t.x < b.x1 + g && t.z > b.z0 - g && t.z < b.z1 + g;
+      if (hit) { t.cut = true; break; }
+    }
+  }
+  const keep = (l) => { let j = 0; for (const g of l) if (!(g.userData?.tree?.cut || g._tree?.cut)) l[j++] = g; l.length = j; };
+  for (const l of Object.values(buckets)) keep(l);
+  keep(colliders);
+  TREES.length = 0;
+}
+function tree1(x, z, s, o) {
   // o.lite: a deep-forest tree (open-ended cones, 5-sided trunk, no ground shadow decal): ~35 triangles instead of ~110
   const L = !!o.lite;
   if (!L) shadow(x + 0.6, z + 0.4, 5.2 * s, 5.2 * s);
@@ -413,7 +438,8 @@ function tree0(x, z, s, o) {
     const r0 = R() * 6, r1 = R() * 6;   // the two rolls the old crown used: keep the seeded sequence in step
     for (const p of roundCrown(x, z, s, L, r0, r1)) addS(p.g, 'leaves', tint.clone().multiply(new THREE.Color(p.tint)), x, 0, z);
   } else addS(pineCrown(x, z, s, L), 'leaves', tint.clone().multiply(new THREE.Color(0xdcf4d4)), x, 0, z);
-  if (!o.nocol) colliders.push({ cx: x, cz: z, r: 0.4 * s, h: 6, tree: true, top: (kind === 'round' ? 5.2 : s > 1.2 ? 6.1 : 5.3) * s, pr: (kind === 'round' ? 1.1 : 0.8) * s, ...(o.ng ? { ng: true } : {}) });   // top: the climbable perch (climb.js)
+  if (!o.nocol) colliders.push({ cx: x, cz: z, r: 0.4 * s, h: 6, tree: true, top: (kind === 'round' ? 5.2 : s > 1.2 ? 6.1 : 5.3) * s, pr: (kind === 'round' ? 1.1 : 0.8) * s, ...(o.ng ? { ng: true } : {}) });
+  if (!o.nocol) Object.defineProperty(colliders[colliders.length - 1], '_tree', { value: CUR_TREE });   // top: the climbable perch (climb.js)
 }
 function deadTree(x, z, s = 1) {
   if (onRoad(x, z, 0.5 * s, true)) return;
@@ -846,6 +872,7 @@ export function buildWorld(scene, T) {
   // merge buckets
   // engine: terrain anchors + movable groups, then the terrain ground mesh
   const tctx = { colliders, EDGES, NODES, inLake, fields: FIELDS, forest: woodsFloor, relief: woodsRelief, paint: paintWoods, trails: [{ pts: HOLLOW_TRAIL, w: 2.6 }], waterMat: WATER_MAT, rebuildGrid: () => { GRID = null; }, gridPatch };
+  pruneTrees();
   buildRoofs(colliders, buckets, cbounds);   // rooftops: real roof heights under every building collider
   prepareWorld(buckets, tctx);
   if (tctx.ground) scene.add(makeGroundMesh(initGround(scene, M[tctx.ground.key], T, tctx)));
