@@ -227,7 +227,7 @@ export function churchMats() {
     ch_stone: lambert({ map: stoneTex(), vertexColors: true }),
     ch_band: lambert({ map: bandTex(), vertexColors: true }),
     ch_bal: lambert({ map: balTex(), vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide }),
-    ch_atlas: lambert({ map: atlas, emissiveMap: lit, emissive: 0x000000, vertexColors: true, alphaTest: 0.5 }),
+    ch_atlas: lambert({ map: atlas, emissiveMap: lit, emissive: 0x000000, vertexColors: true, alphaTest: 0.5, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }),   // windows sit 3 cm off the wall: pulled forward in depth so they never flicker at range
   };
 }
 
@@ -312,13 +312,13 @@ export function buildChurchV2(K) {
   for (const z of [-5, -1.5, 2]) for (const s of [-1, 1]) pane(ATL.win, s * (X + 0.03), 3.0, z, 1.15, 3.4, s > 0 ? 2 : 3);
   pane(ATL.ocu, 0, 7.6, Z0 - 0.06, 1.3, 1.3, 1);   // back gable oculus
   // entablature + cornice round the eaves
-  const zE0 = Z0 - 0.2, zE1 = Z1 + 0.2;
+  const zE0 = Z0 - 0.1, zE1 = Z1 + 0.1;   // side bands end inside the front/back bands (no shared end faces)
   for (const s of [-1, 1]) {
     F.geo(bandBox(0.4, 0.55, zE1 - zE0).rotateY(0), 'ch_band', W, s * (X + 0.02), 6.15, (zE0 + zE1) / 2);
     box(s * (X + 0.12), 6.55, (zE0 + zE1) / 2, 0.75, 0.26, zE1 - zE0 + 0.4, 'ch_trim', 1, 1);
   }
   F.geo(bandBox(X * 2 + 0.4, 0.55, 0.4), 'ch_band', W, 0, 6.15, Z0 - 0.02);
-  box(0, 6.55, Z0 - 0.12, X * 2 + 0.9, 0.26, 0.75, 'ch_trim', 1, 1);
+  box(0, 6.55, Z0 - 0.12, X * 2 + 1.3, 0.26, 0.75, 'ch_trim', 1, 1);   // wider than the side cornices: clear corner returns
   // roof (slate), back gable end
   const RW = X + 0.75, RISE = 2.7;
   F.geo(roofGeo(RW, RISE, Z0 - 0.5, Z1 + 0.55), 'ch_roof', W, 0, H + 0.02, 0);
@@ -337,7 +337,7 @@ export function buildChurchV2(K) {
 
   // ---- front (diet 2026-12-19: no columns): pediment straight on the front wall, landing + steps, door with a hood
   F.geo(bandBox(X * 2 + 0.4, 0.55, 0.4), 'ch_band', W, 0, 6.15, Z1 + 0.02);
-  box(0, 6.55, Z1 + 0.12, X * 2 + 0.9, 0.26, 0.75, 'ch_trim', 1, 1);       // horizontal cornice
+  box(0, 6.55, Z1 + 0.12, X * 2 + 1.3, 0.26, 0.75, 'ch_trim', 1, 1);       // horizontal cornice
   F.geo(triGeo(RW - 0.05, RISE - 0.03), 'ch_wall', W, 0, H + 0.02, Z1 + 0.02); // tympanum, up into the roof line
   pane(ATL.ocu, 0, 7.55, Z1 + 0.06, 1.2, 1.2, 0);
   rakes(RW - 0.2, RISE, H, Z1 + 0.3, 0.6);
@@ -351,7 +351,7 @@ export function buildChurchV2(K) {
   box(0, LT + 3.62, Z1 + 0.22, 3.0, 0.22, 0.45, 'ch_trim', 1, 1);           // door hood
   F.geo(triGeo(1.5, 0.55, 1), 'ch_trim', W, 0, LT + 3.73, Z1 + 0.1);
   for (const s of [-1, 1]) pane(ATL.win, s * 2.9, 3.0, Z1 + 0.03, 1.0, 3.0, 0);
-  for (const s of [-1, 1]) pilaster(s * (X - 0.12), Z1 + 0.04, 0.7, 5.9, 0.35);   // corner boards
+  for (const s of [-1, 1]) pilaster(s * (X - 0.12), Z1 + 0.09, 0.7, 5.9, 0.35);   // corner boards
 
   // ---- low wings either side of the front, balustrade on top
   const WX0 = X, WX1 = 6.4, WZ0 = 4.6, WZ1 = Z1, WH = 3.8;
@@ -394,18 +394,18 @@ export function buildChurchV2(K) {
   const top = y + 1.3 + sp;
   F.geo(new THREE.SphereGeometry(0.2, 8, 6), 'plain', 0xd8c070, 0, top + 0.1, SZ);
   F.geo(new THREE.BoxGeometry(0.1, 1.3, 0.1), 'plain', 0xd8c070, 0, top + 0.9, SZ);
-  F.geo(new THREE.BoxGeometry(0.62, 0.1, 0.1), 'plain', 0xd8c070, 0, top + 1.2, SZ);
+  F.geo(new THREE.BoxGeometry(0.62, 0.1, 0.18), 'plain', 0xd8c070, 0, top + 1.2, SZ);
 
   // ---- colliders, floor lips, light, night glow
   F.bld(0, (Z0 + Z1) / 2, X * 2 + 0.4, Z1 - Z0 + 0.2, H + RISE);
   F.floor(0, (Z0 + Z1) / 2, X * 2 + 0.4, Z1 - Z0 + 0.2, 0.7);
   // lantern over the door (diet: the porch light had no fixture), the light and glow come from it
   const LY = 5.3, LZ2 = Z1 + 0.42;
-  F.geo(new THREE.BoxGeometry(0.08, 0.08, 0.42), 'metal', 0x2a2a2e, 0, LY + 0.32, Z1 + 0.21);   // wall bracket
-  F.geo(new THREE.BoxGeometry(0.06, 0.16, 0.06), 'metal', 0x2a2a2e, 0, LY + 0.24, LZ2);          // drop rod
+  F.geo(new THREE.BoxGeometry(0.08, 0.08, 0.4), 'metal', 0x2a2a2e, 0, LY + 0.32, Z1 + 0.2);   // wall bracket
+  F.geo(new THREE.BoxGeometry(0.04, 0.16, 0.04), 'metal', 0x2a2a2e, 0, LY + 0.24, LZ2);          // drop rod
   F.geo(new THREE.CylinderGeometry(0.05, 0.2, 0.14, 4), 'metal', 0x2a2a2e, 0, LY + 0.12, LZ2, Math.PI / 4);   // cap
   F.geo(new THREE.BoxGeometry(0.24, 0.32, 0.24), 'lamp', 0xffffff, 0, LY - 0.11, LZ2);              // glass (glows at night)
-  F.geo(new THREE.BoxGeometry(0.3, 0.05, 0.3), 'metal', 0x2a2a2e, 0, LY - 0.29, LZ2);              // base
+  F.geo(new THREE.BoxGeometry(0.3, 0.05, 0.3), 'metal', 0x2a2a2e, 0, LY - 0.3, LZ2);              // base
   F.light(0, LY - 0.2, LZ2 + 0.15, 0xffd8a0, 0.8);
   F.halo(0, LY - 0.1, LZ2, 0.4, 0xffd090);
   const m = K.M.ch_atlas, wm = K.M.window;
