@@ -2,6 +2,9 @@
 // node tools/qa/qa.cjs run tools/qa/scenarios/views.cjs --tag before [--only name,name] [--time 12]
 // Spot = [name, eyeX, eyeY(above ground), eyeZ, lookX, lookY(above ground), lookZ]
 const SPOTS = [
+  ['door', -71, 1.6, -4, -74, 4, -13.6],
+  ['eave', -77, 1.6, -9, -74, 8, -13.6],
+  ['eave2', -66, 2, -6, -72, 7.5, -13.8],
   ['ref', -82, 1.8, 6, -74, 8, -18],
   ['wide', -52, 3, 12, -76, 9, -20],
   ['close', -70, 1.6, -5, -74, 4.5, -14],

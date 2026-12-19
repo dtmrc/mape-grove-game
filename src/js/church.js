@@ -301,7 +301,7 @@ export function buildChurchV2(K) {
   const pilaster = (lx, lz, y0, y1, s = 0.45) => box(lx, (y0 + y1) / 2, lz, s, y1 - y0, s, 'ch_trim', 1, 1);
   const rakes = (hw, rise, y, lz, d) => {   // raking cornices along both slopes of a pediment
     const L = Math.hypot(hw, rise) + 0.12, a = Math.atan2(rise, hw);
-    for (const s of [-1, 1]) F.geo(bx(L, 0.3, d, 1, 1).rotateZ(-s * a), 'ch_trim', W, s * hw / 2, y + rise / 2 + 0.12, lz);
+    for (const s of [-1, 1]) F.geo(bx(L, 0.3, d, 1, 1).rotateZ(-s * a), 'ch_trim', W, s * hw / 2, y + rise / 2 + 0.06, lz);
   };
 
   // ---- nave
@@ -322,19 +322,30 @@ export function buildChurchV2(K) {
   // roof (slate), back gable end
   const RW = X + 0.75, RISE = 2.7;
   F.geo(roofGeo(RW, RISE, Z0 - 0.5, Z1 + 0.55), 'ch_roof', W, 0, H + 0.02, 0);
-  F.geo(triGeo(X + 0.3, RISE - 0.2).rotateY(Math.PI), 'ch_wall', W, 0, H + 0.02, Z0 - 0.02);
+  { // soffit: the roof's underside (one-sided roof planes showed the sky from below the eaves): same planes, winding flipped
+    const g = roofGeo(RW, RISE, Z0 - 0.5, Z1 + 0.55), P = g.attributes.position, U = g.attributes.uv;
+    for (let i = 0; i < P.count; i += 3) {
+      const x = P.getX(i + 1), y = P.getY(i + 1), z = P.getZ(i + 1), u = U.getX(i + 1), v = U.getY(i + 1);
+      P.setXYZ(i + 1, P.getX(i + 2), P.getY(i + 2), P.getZ(i + 2)); U.setXY(i + 1, U.getX(i + 2), U.getY(i + 2));
+      P.setXYZ(i + 2, x, y, z); U.setXY(i + 2, u, v);
+    }
+    g.computeVertexNormals();
+    F.geo(g, 'ch_trim', W, 0, H - 0.04, 0);
+  }
+  F.geo(triGeo(RW - 0.05, RISE - 0.03).rotateY(Math.PI), 'ch_wall', W, 0, H + 0.02, Z0 - 0.02);
   rakes(RW - 0.2, RISE, H, Z0 - 0.3, 0.6);
 
   // ---- front (diet 2026-12-19: no columns): pediment straight on the front wall, landing + steps, door with a hood
   F.geo(bandBox(X * 2 + 0.4, 0.55, 0.4), 'ch_band', W, 0, 6.15, Z1 + 0.02);
   box(0, 6.55, Z1 + 0.12, X * 2 + 0.9, 0.26, 0.75, 'ch_trim', 1, 1);       // horizontal cornice
-  F.geo(triGeo(X + 0.3, RISE - 0.2), 'ch_wall', W, 0, H + 0.02, Z1 + 0.02); // tympanum
+  F.geo(triGeo(RW - 0.05, RISE - 0.03), 'ch_wall', W, 0, H + 0.02, Z1 + 0.02); // tympanum, up into the roof line
   pane(ATL.ocu, 0, 7.55, Z1 + 0.06, 1.2, 1.2, 0);
   rakes(RW - 0.2, RISE, H, Z1 + 0.3, 0.6);
   const LT = 0.6, LZ = Z1 + 1.0;                                             // landing top, centre
   box(0, LT / 2, LZ, 7.2, LT, 2.0, 'ch_stone');
   F.floor(0, LZ, 7.2, 2.0, LT);
-  for (let k = 0; k < 2; k++) box(0, 0.15 * (1 - k), Z1 + 2.0 + 0.27 + 0.53 * k, 6.0, 0.3 * (1 - k) + 0.3, 0.54, 'ch_stone');
+  F.col(0, LZ, 7.2, 2.0, LT);   // solid sides: walk up the steps or hop on (a bare floor deck was walked into from the side)
+  for (let k = 0; k < 2; k++) { const sh = 0.4 - 0.2 * k; box(0, sh / 2, Z1 + 2.0 + 0.27 + 0.53 * k, 6.0, sh, 0.54, 'ch_stone'); }
   F.ramp(0, Z1 + 2.53, 6.0, 1.06, LT, 0.05);
   pane(ATL.door, 0, LT + 1.75, Z1 + 0.03, 2.4, 3.5, 0);
   box(0, LT + 3.62, Z1 + 0.22, 3.0, 0.22, 0.45, 'ch_trim', 1, 1);           // door hood
@@ -388,7 +399,15 @@ export function buildChurchV2(K) {
   // ---- colliders, floor lips, light, night glow
   F.bld(0, (Z0 + Z1) / 2, X * 2 + 0.4, Z1 - Z0 + 0.2, H + RISE);
   F.floor(0, (Z0 + Z1) / 2, X * 2 + 0.4, Z1 - Z0 + 0.2, 0.7);
-  F.light(0, 4.6, 12.0, 0xffd8a0, 0.8);
+  // lantern over the door (diet: the porch light had no fixture), the light and glow come from it
+  const LY = 5.3, LZ2 = Z1 + 0.42;
+  F.geo(new THREE.BoxGeometry(0.08, 0.08, 0.42), 'metal', 0x2a2a2e, 0, LY + 0.32, Z1 + 0.21);   // wall bracket
+  F.geo(new THREE.BoxGeometry(0.06, 0.16, 0.06), 'metal', 0x2a2a2e, 0, LY + 0.24, LZ2);          // drop rod
+  F.geo(new THREE.CylinderGeometry(0.05, 0.2, 0.14, 4), 'metal', 0x2a2a2e, 0, LY + 0.12, LZ2, Math.PI / 4);   // cap
+  F.geo(new THREE.BoxGeometry(0.24, 0.32, 0.24), 'lamp', 0xffffff, 0, LY - 0.11, LZ2);              // glass (glows at night)
+  F.geo(new THREE.BoxGeometry(0.3, 0.05, 0.3), 'metal', 0x2a2a2e, 0, LY - 0.29, LZ2);              // base
+  F.light(0, LY - 0.2, LZ2 + 0.15, 0xffd8a0, 0.8);
+  F.halo(0, LY - 0.1, LZ2, 0.4, 0xffd090);
   const m = K.M.ch_atlas, wm = K.M.window;
   K.animated.push({ obj: null, fn: () => { if (!m.emissive.equals(wm.emissive)) m.emissive.copy(wm.emissive); } });
   K.places.church = { x: F.at(0, 0)[0], z: F.at(0, 0)[1] + 11.5 };
