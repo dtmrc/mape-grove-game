@@ -306,7 +306,7 @@ export function buildChurchV2(K) {
 
   // ---- nave
   box(0, H / 2, (Z0 + Z1) / 2, X * 2, H, Z1 - Z0, 'ch_wall');
-  box(0, 0.35, (Z0 + Z1) / 2 - 0.1, X * 2 + 0.4, 0.7, Z1 - Z0 + 0.2, 'ch_stone');   // plinth
+  box(0, 0.35, (Z0 - 0.2 + Z1 + 0.06) / 2, X * 2 + 0.4, 0.7, Z1 - Z0 + 0.26, 'ch_stone');   // plinth (front lip 0.06: no face shared with the wings' plinths or the landing)
   for (const s of [-1, 1]) pilaster(s * (X + 0.04), Z0 + 0.1, 0.7, 5.9, 0.35);   // corner boards only (no columns)
   for (const s of [-1, 1]) pilaster(s * (X - 0.1), Z0 - 0.04, 0.7, 5.9, 0.35);
   for (const z of [-5, -1.5, 2]) for (const s of [-1, 1]) pane(ATL.win, s * (X + 0.03), 3.0, z, 1.15, 3.4, s > 0 ? 2 : 3);
@@ -358,7 +358,7 @@ export function buildChurchV2(K) {
   for (const s of [-1, 1]) {
     const cx = s * (WX0 + WX1) / 2, ww = WX1 - WX0, wd = WZ1 - WZ0, cz = (WZ0 + WZ1) / 2;
     box(cx, WH / 2, cz, ww, WH, wd, 'ch_wall');
-    box(cx + s * 0.05, 0.35, cz + 0.05, ww + 0.1, 0.7, wd + 0.1, 'ch_stone');
+    box(cx + s * 0.1, 0.33, cz + 0.07, ww + 0.2, 0.66, wd + 0.14, 'ch_stone');   // lower than the nave plinth, front 0.14 out: no coplanar faces
     box(cx + s * 0.06, WH + 0.12, cz + 0.06, ww + 0.3, 0.24, wd + 0.3, 'ch_trim', 1, 1);
     pilaster(s * (WX1 - 0.05), WZ1 + 0.02, 0.7, WH);
     pane(ATL.winS, cx, 2.1, WZ1 + 0.03, 1.0, 2.1, 0);
