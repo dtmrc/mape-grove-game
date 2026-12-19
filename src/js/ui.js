@@ -35,7 +35,7 @@ export function makeUI(o) {
   function markDev() {
     for (const b of document.querySelectorAll('#title .card button')) if (b.textContent === 'WORLD EDITOR') b.classList.add('devonly');
     for (const r of document.querySelectorAll('#title table tr')) if (r.cells[0] && r.cells[0].textContent === '`') r.classList.add('devonly');
-    document.body.classList.toggle('nodev', !S.dev);
+    document.body.classList.toggle('nodev', !S.dev && !window.__MG_DEV);   // the dev build always shows its editor buttons
   }
   markDev();
 
@@ -96,7 +96,7 @@ export function makeUI(o) {
     if (k === 'weather') fx.setWeather(v);
     if (k === 'invert') setInvert(v);
     if (k === 'steer') window.__TD?.setMode(v); // touchdrive.js
-    if (k === 'dev') { markDev(); toast(v ? 'Dev tools shown: F2 panel, F3 editor, ` time menu' : 'Dev tools hidden (shortcuts still work)', 3); }
+    if (k === 'dev') { markDev(); toast(v ? 'Dev tools shown: ` time menu' + (window.__MG_DEV ? ', F2 panel, F3 editor' : '') : 'Dev tools hidden (shortcuts still work)', 3); }
     render();
   }
   function activate(it, dir = 1) {

@@ -12,6 +12,7 @@
 //   t     short text: the row also goes in pause > CONTROLS; title: 1 puts it on the title card too.
 //   hold  drawn as "hold".     when  () => bool, the row is hidden while it returns false.
 const devOn = () => !window.__MG_SHARE && (!!window.__MG_DEV || !document.body.classList.contains('nodev'));
+const editorOn = () => !!window.__MG_DEV && !window.__MG_SHARE;   // the world editor lives in the dev build only (2026-12-19)
 const weatherOn = () => !!(window.__G && window.__G.fx && window.__G.fx.weatherOn);
 
 export const GROUPS = [
@@ -23,7 +24,7 @@ export const GROUPS = [
   { id: 'scope', name: 'Periscope', c: '#d8b860', note: 'looking through it' },
   { id: 'game', name: 'Game', c: '#e8dcb8' },
   { id: 'dev', name: 'Dev tools', c: '#ff9a3c', when: devOn },
-  { id: 'edit', name: 'World editor', c: '#c77dff', note: 'while editing (F3)', when: devOn },
+  { id: 'edit', name: 'World editor', c: '#c77dff', note: 'while editing (F3), dev build', when: editorOn },
 ];
 
 export const BINDINGS = [
@@ -65,8 +66,8 @@ export const BINDINGS = [
   { g: 'game', k: 'M', does: 'sound on / off', t: 'sound on / off' },
   { g: 'game', k: 'O', does: 'change the weather', when: weatherOn },
   { g: 'dev', k: 'Backquote', does: 'time-of-day menu' },
-  { g: 'dev', k: 'F2', does: 'dev panel' },
-  { g: 'dev', k: 'F3', does: 'world editor on / off (steps out of a room first)' },
+  { g: 'dev', k: 'F2', does: 'dev panel', when: editorOn },
+  { g: 'dev', k: 'F3', does: 'world editor on / off (steps out of a room first)', when: editorOn },
   { g: 'dev', k: 'F4', does: 'cheats panel', when: () => !!window.__MG_DEV },
   { g: 'edit', k: '1-9', does: 'editor tabs' },
   { g: 'edit', k: 'Q / E', does: 'rotate the selection (with Shift: 1°)' },
@@ -75,6 +76,10 @@ export const BINDINGS = [
   { g: 'edit', k: 'Delete@!mac / Backspace', does: 'delete the selection or last point' },
   { g: 'edit', k: 'Enter', does: 'finish a road or shape' },
   { g: 'edit', k: 'Esc', does: 'deselect, cancel a shape' },
+  { g: 'edit', k: 'Arrows', does: 'nudge the selection (grid step or 0.1 m; with Shift: 1 m)' },
+  { g: 'edit', k: 'Mod+C / Mod+V', does: 'copy the prop, paste it at the cursor' },
+  { g: 'edit', k: 'Mod+D', does: 'duplicate the prop beside itself' },
+  { g: 'edit', k: 'G', does: 'grid snap: off, 0.5, 1, 2 m' },
 ];
 
 // ---------------- platform ----------------

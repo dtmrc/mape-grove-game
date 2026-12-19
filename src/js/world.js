@@ -992,7 +992,7 @@ function buildDowntown(scene, T) {
     const wx = cx - 2, wz = cz - 3;
     for (const s of [-1, 1]) { addS(boxUV(12, 4, 0.6, 0.5), 'brick', 0xa8c8f0, wx, 2, wz + s * 2.9); colBox(wx, wz + s * 2.9, 12, 0.6, 4, 0, { bld: true }); }
     addS(new THREE.BoxGeometry(12.6, 0.5, 6.6), 'plain', 0x3a78c8, wx, 4.25, wz);
-    frame(wx, wz, Math.PI).sign('SUDS N PAWS', '#3a78c8', '#ffffff', 7, 1.2, 4.9, 3.32, { double: true });
+    frame(wx, wz, MAIN_ST ? 0 : Math.PI).sign('SUDS N PAWS', '#3a78c8', '#ffffff', 7, 1.2, 4.9, 3.32, { double: true });   // MAIN_ST: the wash sits north of Hwy 9 East, so its sign faces south to the road
     const brushes = [];
     for (const [x, z] of [[-2, -1.8], [-2, 1.8], [2.5, -1.8], [2.5, 1.8]]) {
       const b = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 3, 6), lambert({ color: z < 0 ? 0x3ab0ff : 0xff5ab4 }));

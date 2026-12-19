@@ -15,6 +15,8 @@ import * as TER from './terrain.js';
 import { NODES, EDGES, districtAt } from './world.js';
 import * as RD from './roads.js';
 import * as GR from './ground.js';
+import { MORE_PROPS, buildMore } from './editprops.js';
+import { makeGen } from './editorgen.js';
 
 const STYLE = `
 #devbtn{position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:40;font:16px VT323,monospace;padding:2px 10px;background:rgba(10,12,20,.7);color:#9fe0ff;border:1px solid #3a5a7a;border-radius:4px;cursor:pointer}
@@ -71,10 +73,15 @@ const PROPS = {
   wall: { label: 'Wall (4 m)', col: { kind: 'box', w: 4, d: 0.4, h: 2.2 } },
   bench: { label: 'Bench', col: { kind: 'box', w: 1.8, d: 0.6, h: 1 } },
 };
+// shelf groups for the classic props, then the bigger shelf from editprops.js (2026-12-19)
+for (const [k, c] of Object.entries({ pine: 'Nature', oak: 'Nature', dead: 'Nature', bush: 'Nature', rock: 'Nature', boulder: 'Nature', lamp: 'Street', bench: 'Street', barrel: 'Back lot', hay: 'Back lot', crate: 'Back lot', fence: 'Fences', wall: 'Fences' })) PROPS[k].cat = c;
+PROPS.lamp.light = { y: 5.4, off: 1, c: 0xffd8a8, i: 1, g: 3.2, hc: 0xffc890 };
+Object.assign(PROPS, MORE_PROPS);
+const CATS = ['Street', 'Signs', 'Back lot', 'Fences', 'Nature'];
 const SHAPES = { box: 'Box', cyl: 'Cylinder', cone: 'Cone', sphere: 'Sphere', roof: 'Roof', slab: 'Slab' };
 const MATS = ['plain', 'brick', 'siding', 'wood', 'metal', 'shingle', 'fence', 'window', 'door', 'garage', 'leaves', 'bark', 'dirt', 'sidewalk', 'asphalt', 'grass', 'lamp'];
-const TABS = [['view', 'View'], ['terrain', 'Terrain'], ['ground', 'Ground'], ['roads', 'Roads'], ['objects', 'Objects'], ['lights', 'Lights'], ['colliders', 'Colliders'], ['build', 'Build'], ['save', 'Save']];
-const TAB_TOOL = { view: 'none', terrain: 'raise', ground: 'paint', roads: 'select', objects: 'select', lights: 'select', colliders: 'select', build: 'build', save: 'none' };
+const TABS = [['view', 'View'], ['terrain', 'Terrain'], ['ground', 'Ground'], ['roads', 'Roads'], ['objects', 'Objects'], ['lights', 'Lights'], ['colliders', 'Colliders'], ['build', 'Build'], ['gen', 'Generate'], ['save', 'Save']];
+const TAB_TOOL = { view: 'none', terrain: 'raise', ground: 'paint', roads: 'select', objects: 'select', lights: 'select', colliders: 'select', build: 'build', gen: 'none', save: 'none' };
 const TAB_KEYS = { 1: 'view', 2: 'terrain', 3: 'ground', 4: 'roads', 5: 'objects', 6: 'lights', 7: 'colliders', 8: 'build', 9: 'save' };
 const LPRESETS = {
   bulb: { label: 'Warm bulb', c: 0xffd8a8, i: 1, y: 3, g: 2.5 },
@@ -91,6 +98,10 @@ export function makeDev(o) {
   const { scene, camera, canvas, G, P, cars, peds, pickups, marks, WM, lights, setClock, toast } = o;
   // Share build (tools/share-build.mjs): the saved world is baked in as window.__MG_SHARE and every dev tool is hidden.
   const SHARE = window.__MG_SHARE || null;
+  // 2026-12-19 (diet): the editor is its own thing, only in the dev build (dist/dev.html, window.__MG_DEV). Every other build
+  // just plays the world that is baked in from the repo's world/*.json (window.__MG_WORLD, see build.mjs).
+  const EDITOR = !!window.__MG_DEV && !SHARE;
+  const BAKED = SHARE || window.__MG_WORLD || null;
   const haloS = o.haloSprites || [], poolMesh = o.pools || null;
   const $ = (s, r = document) => r.querySelector(s);
   const st = document.createElement('style'); st.textContent = STYLE; document.head.appendChild(st);
@@ -101,8 +112,8 @@ export function makeDev(o) {
   try { Object.assign(view, JSON.parse(localStorage.getItem('mg-dev-view') || '{}')); } catch (e) { /* storage blocked */ }
   const S = {
     open: false, editing: false, tab: 'view', tool: 'none', sel: null, hoverPt: null,
-    brush: { r: 8, s: 0.5 }, prop: 'pine', colShape: 'box', fromTitle: false, min: false,
-    bp: null, part: -1, lpre: 'bulb', layer: 'dirt', roadType: 'paved', roadW: 10, roadLast: -1, vtx: -1, drawPts: null,
+    brush: { r: 8, s: 0.5 }, prop: 'pine', snap: 0, snapRoad: false, roadGap: 0.8, colShape: 'box', fromTitle: false, min: false,
+    bp: null, part: -1, lpre: 'bulb', layer: 'dirt', roadType: 'paved', roadW: 10, roadLast: -1, roadMode: 'straight', roadSnap: true, roadTan: null, curveCtl: null, roadQ: null, vtx: -1, drawPts: null,
   };
   const cam = { x: P.x, z: P.z, yaw: Math.PI * 0.75, pitch: 0.75, dist: 45 };
   const props = [];   // placed props: { id, type, x, z, r, s, mesh, col }
@@ -111,7 +122,8 @@ export function makeDev(o) {
   const nid = () => (uid++).toString(36) + Math.floor(Math.random() * 36).toString(36);
 
   // ---------------- materials + geometry for props / builds ----------------
-  const clean = (k) => (WM[k] && (WM[k].userData.clean || WM[k])) || (WM.plain && (WM.plain.userData.clean || WM.plain)) || new THREE.MeshLambertMaterial({ vertexColors: true });
+  let gen = null;   // the Generate tab (editorgen.js): Claude-made textures, sprites, objects
+  const clean = (k) => (k && k.startsWith && k.startsWith('gt:') && gen && gen.mat(k)) || (WM[k] && (WM[k].userData.clean || WM[k])) || (WM.plain && (WM.plain.userData.clean || WM.plain)) || new THREE.MeshLambertMaterial({ vertexColors: true });
   const tint = (g, c) => { g = g.index ? g.toNonIndexed() : g; const n = g.attributes.position.count, a = new Float32Array(n * 3), cc = new THREE.Color(c); for (let i = 0; i < n; i++) { a[i * 3] = cc.r; a[i * 3 + 1] = cc.g; a[i * 3 + 2] = cc.b; } g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; };
   function part(grp, geo, key, color, x, y, z, ry = 0) { const m = new THREE.Mesh(tint(geo, color), clean(key)); m.position.set(x, y, z); m.rotation.y = ry; grp.add(m); return m; }
   function worldUV(g, scale = 0.5) {
@@ -141,8 +153,10 @@ export function makeDev(o) {
     else { g = new THREE.BoxGeometry(w, h, d); g.translate(0, h / 2, 0); worldUV(g); }
     return g;
   }
-  function buildProp(type) {
+  function buildProp(type, pp = {}) {
     const g = new THREE.Group();
+    if (type.startsWith('sp:')) { if (!gen || !gen.sprite(type.slice(3), g)) part(g, new THREE.BoxGeometry(0.5, 0.5, 0.5).translate(0, 0.25, 0), 'plain', 0xff00ff, 0, 0, 0); g.userData.lift = true; return g; }
+    if (MORE_PROPS[type]) { buildMore(type, g, part, pp); g.userData.lift = true; return g; }
     if (type.startsWith('bp:')) {
       const bp = bps[type.slice(3)];
       if (bp) bp.parts.forEach((pt, i) => { const m = part(g, partGeo(pt), pt.key, pt.col, pt.x, pt.y, pt.z, pt.ry || 0); m.userData.part = i; });
@@ -172,7 +186,7 @@ export function makeDev(o) {
     g.userData.lift = true;
     return g;
   }
-  const propLabel = (type) => (type.startsWith('bp:') ? (bps[type.slice(3)] ? bps[type.slice(3)].name : 'missing build') : PROPS[type] ? PROPS[type].label : type);
+  const propLabel = (type) => (type.startsWith('sp:') ? (gen && gen.spriteName(type.slice(3))) || 'sprite' : type.startsWith('bp:') ? (bps[type.slice(3)] ? bps[type.slice(3)].name : 'missing build') : PROPS[type] ? PROPS[type].label : type);
   /** Collider of a build in its own space: the footprint box of its parts. */
   function bpCol(bp) {
     if (!bp || bp.solid === false || !bp.parts.length) return null;
@@ -185,9 +199,10 @@ export function makeDev(o) {
   }
   function colDef(type) { return type.startsWith('bp:') ? bpCol(bps[type.slice(3)]) : PROPS[type] ? PROPS[type].col : null; }
   function placeProp(p) {
-    p.mesh = buildProp(p.type); scene.add(p.mesh);
+    p.mesh = buildProp(p.type, p); scene.add(p.mesh);
     p.col = { id: 'prop:' + p.id, q: {}, prop: p, flags: { prop: true } };
-    if (p.type === 'lamp') { p.light = { x: 0, y: 5.4, z: 0, c: 0xffd8a8, i: 1 }; lights.push(p.light); p.halo = makeHalo(0xffc890, 3.2); }
+    const ld = PROPS[p.type] && PROPS[p.type].light;
+    if (ld) { p.ldef = ld; p.light = { x: 0, y: ld.y, z: 0, c: ld.c, i: ld.i }; lights.push(p.light); p.halo = makeHalo(ld.hc || ld.c, ld.g); }
     props.push(p); syncProp(p); return p;
   }
   function syncProp(p) {
@@ -198,11 +213,11 @@ export function makeDev(o) {
       p.col.q = d.kind === 'circle' ? { kind: 'circle', cx, cz, r: d.r * s, h: d.h * s } : { kind: 'box', cx, cz, w: d.w * s, d: d.d * s, rot: p.r, h: d.h * s };
       if (i < 0) TER.extraCols.push(p.col);
     } else if (i >= 0) TER.extraCols.splice(i, 1);
-    if (p.light) { p.light.x = p.x + Math.sin(p.r) * s; p.light.z = p.z + Math.cos(p.r) * s; p.light.y = 5.4 * s; }
-    if (p.halo) { p.halo.position.set(p.light.x, p.light.y + 0.4, p.light.z); p.halo.scale.setScalar(3.2 * s); }
+    if (p.light) { const L = p.ldef; p.light.x = p.x + Math.sin(p.r) * L.off * s; p.light.z = p.z + Math.cos(p.r) * L.off * s; p.light.y = L.y * s; }
+    if (p.halo) { p.halo.position.set(p.light.x, p.light.y + 0.4, p.light.z); p.halo.scale.setScalar(p.ldef.g * s); }
     lightsChanged();
   }
-  function rebuildPropMesh(p) { scene.remove(p.mesh); p.mesh = buildProp(p.type); scene.add(p.mesh); syncProp(p); }
+  function rebuildPropMesh(p) { scene.remove(p.mesh); p.mesh = buildProp(p.type, p); scene.add(p.mesh); syncProp(p); }
   function removeProp(p) {
     scene.remove(p.mesh); props.splice(props.indexOf(p), 1);
     const i = TER.extraCols.indexOf(p.col); if (i >= 0) TER.extraCols.splice(i, 1);
@@ -316,7 +331,8 @@ export function makeDev(o) {
     return {
       v: 2, groups, cols, bps: B, ...(roads ? { roads } : {}), ...(lts ? { lights: lts } : {}),
       added: TER.extraCols.filter((a) => !a.prop).map((a) => ({ id: a.id, ...roundQ(a.q) })),
-      props: props.map((p) => ({ id: p.id, type: p.type, x: r2(p.x), z: r2(p.z), r: r4(p.r), s: r2(p.s || 1) })),
+      props: props.map((p) => ({ id: p.id, type: p.type, x: r2(p.x), z: r2(p.z), r: r4(p.r), s: r2(p.s || 1), ...(p.t ? { t: p.t } : {}) })),
+      ...(gen && gen.doc() ? { gen: gen.doc() } : {}),
     };
   }
   // roads: the whole graph is saved when it differs from the one the map code builds
@@ -370,12 +386,13 @@ export function makeDev(o) {
     const cm = new Map(TER.colModel.map((m) => [m.id, m]));
     for (const m of TER.colModel) { m.del = false; m.ov = null; }
     for (const [id, v] of Object.entries(e.cols || {})) { const m = cm.get(id); if (!m) continue; if (v.del) m.del = true; else m.ov = unpackQ(v); }
+    if (gen) gen.apply(e.gen);
     for (const k of Object.keys(bps)) delete bps[k];
     for (const [id, b] of Object.entries(e.bps || {})) bps[id] = { name: b.name || 'My build', solid: b.solid !== false, parts: (b.parts || []).map((p) => ({ ...p })) };
     for (const p of props.slice()) removeProp(p);
     for (const a of TER.extraCols.slice()) if (!a.prop) TER.extraCols.splice(TER.extraCols.indexOf(a), 1);
     for (const a of e.added || []) { const { id, ...q } = a; TER.extraCols.push({ id, q: unpackQ(q) }); }
-    for (const p of e.props || []) if (PROPS[p.type] || (p.type.startsWith('bp:') && bps[p.type.slice(3)])) placeProp({ ...p });
+    for (const p of e.props || []) if (PROPS[p.type] || (p.type.startsWith('bp:') && bps[p.type.slice(3)]) || (p.type.startsWith('sp:') && gen && gen.spriteName(p.type.slice(3)))) placeProp({ ...p });
     TER.applyGroups();
     applyLights(e.lights);
     S.sel = null; if (S.bp && !bps[S.bp]) { S.bp = null; S.part = -1; }
@@ -415,15 +432,44 @@ export function makeDev(o) {
     }
     saving = false;
   }
+  // "Save to world" (diet, 2026-12-19): save everything to Claude now, and hand over the whole world as one file that
+  // tools/world-import.mjs splits into the repo's world/*.json, which build.mjs bakes into every build.
+  async function saveWorld() {
+    dirtyT = dirtyE = dirtyG = true; saveTimer = 0; await saveNow();
+    const data = JSON.stringify({ v: 1, terrain: terrainDoc(), ground: groundDoc(), edits: { ...serializeEdits(), at: lastAt } });
+    const filename = 'maple-grove-world.json';
+    let dl = null; try { dl = window.claude && window.claude.use ? await window.claude.use('downloads') : null; } catch (e) { dl = null; }
+    try {
+      if (dl) await dl.save({ filename, data });
+      else { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type: 'application/json' })); a.download = filename; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
+      toast && toast('World saved. File: ' + filename, 3);
+    } catch (err) { setStatus('Saved to Claude. File not downloaded: ' + ((err && (err.code || err.message)) || err)); }
+    window.__lastWorldFile = data;   // QA reads this
+  }
+  // Which saved doc wins in the dev build: the dev database's copy only when it is newer than the world baked into the build,
+  // and never one saved before EPOCH (the dev page's old docs from 2026-11-08 edit the old 290 m map).
+  const EPOCH = Date.parse('2026-12-19T00:00:00Z');
+  const bakedAt = (k) => (BAKED && BAKED[k] && BAKED[k].at) || 0;
+  const pickDoc = (k, d) => (d && (+d.at || 0) >= Math.max(EPOCH, bakedAt(k)) ? d : (BAKED && BAKED[k]) || null);
+  function applyBaked() {
+    if (!BAKED) return;
+    if (BAKED.terrain) applyTerrainDoc(BAKED.terrain);
+    if (BAKED.ground) GR.decodePaint(BAKED.ground.paint, BAKED.ground.n);
+    if (BAKED.edits) applyEdits(BAKED.edits);
+  }
   function loadLocal() {
-    try { const loc = JSON.parse(localStorage.getItem(LOCAL) || 'null'); if (loc) { if (loc.terrain) applyTerrainDoc(loc.terrain); if (loc.ground) GR.decodePaint(loc.ground.paint, loc.ground.n); if (loc.edits) applyEdits(loc.edits); setStatus('Loaded from this browser'); return; } } catch (e) { /* ignore */ }
+    try {
+      const loc = JSON.parse(localStorage.getItem(LOCAL) || 'null') || {};
+      const t = pickDoc('terrain', loc.terrain), g = pickDoc('ground', loc.ground), ed = pickDoc('edits', loc.edits);
+      if (t) applyTerrainDoc(t); if (g) GR.decodePaint(g.paint, g.n); if (ed) applyEdits(ed);
+      setStatus(ed && ed === loc.edits ? 'Loaded from this browser' : BAKED ? 'Loaded the world from the build' : 'No saved world yet'); return;
+    } catch (e) { /* ignore */ }
     setStatus('No saved world yet');
   }
   const startLoad = async () => {
-    if (SHARE) {
-      if (SHARE.terrain) applyTerrainDoc(SHARE.terrain);
-      if (SHARE.ground) GR.decodePaint(SHARE.ground.paint, SHARE.ground.n);
-      if (SHARE.edits) applyEdits(SHARE.edits);
+    if (!EDITOR) {
+      applyBaked();
+      if (!SHARE) return;
       // hide the time-of-day debug menu too (its key, its clock click and its help row)
       addEventListener('keydown', (e) => { if (e.key === '`' || e.key === '~' || e.code === 'Backquote') e.stopImmediatePropagation(); }, true);
       addEventListener('click', (e) => { if (e.target && e.target.closest && e.target.closest('#skyclock')) e.stopPropagation(); }, true);
@@ -439,19 +485,19 @@ export function makeDev(o) {
     db.doc('world/terrain').onSnapshot((s) => {
       if (s.metadata && s.metadata.hasPendingWrites) return;
       if (!s.metadata || !s.metadata.fromCache) gotT = true;
-      const d = s.exists ? s.data() : null;
+      const d = pickDoc('terrain', s.exists ? s.data() : null);
       if (!dirtyT && !saving && !(d && d.at && d.at === lastAt)) applyTerrainDoc(d);
       done();
     }, (err) => { gotT = true; setStatus('Saved terrain unavailable: ' + err.code); });
     db.doc('world/ground').onSnapshot((s) => {
       if (s.metadata && s.metadata.hasPendingWrites) return;
-      const d = s.exists ? s.data() : null;
+      const d = pickDoc('ground', s.exists ? s.data() : null);
       if (!dirtyG && !saving && !(d && d.at && d.at === lastAt)) GR.decodePaint(d && d.paint, d && d.n);
     }, () => {});
     db.doc('world/edits').onSnapshot((s) => {
       if (s.metadata && s.metadata.hasPendingWrites) return;
       if (!s.metadata || !s.metadata.fromCache) gotE = true;
-      const d = s.exists ? s.data() : null;
+      const d = pickDoc('edits', s.exists ? s.data() : null);
       if (!dirtyE && !saving && !(d && d.at && d.at === lastAt)) applyEdits(d);
       done();
     }, (err) => { gotE = true; setStatus('Saved edits unavailable: ' + err.code); });
@@ -544,9 +590,20 @@ export function makeDev(o) {
         seg(A.x + nx, A.z + nz, B.x + nx, B.z + nz); seg(A.x - nx, A.z - nz, B.x - nx, B.z - nz); seg(A.x + nx, A.z + nz, A.x - nx, A.z - nz); seg(B.x + nx, B.z + nz, B.x - nx, B.z - nz);
       }
     }
-    if (S.tab === 'roads' && S.tool === 'draw' && S.roadLast >= 0 && S.hoverPt && NODES[S.roadLast]) {
-      const A = NODES[S.roadLast], B = S.hoverPt, n = Math.max(1, Math.ceil(Math.hypot(B.x - A.x, B.z - A.z) / 3));
-      for (let i = 0; i < n; i++) { const a = i / n, b = (i + 1) / n, xa = A.x + (B.x - A.x) * a, za = A.z + (B.z - A.z) * a, xb = A.x + (B.x - A.x) * b, zb = A.z + (B.z - A.z) * b; pushSeg(P2, C2, [xa, TER.heightAt(xa, za) + 0.4, za], [xb, TER.heightAt(xb, zb) + 0.4, zb], 0xff60c0); }
+    if (S.tab === 'roads' && S.tool === 'draw' && S.roadQ) {
+      const q = S.roadQ, line = (pts, c, off) => {   // a polyline drawn along the ground, shifted sideways by off
+        for (let i = 0; i + 1 < pts.length; i++) {
+          const A = pts[i], B = pts[i + 1], L = Math.hypot(B.x - A.x, B.z - A.z) || 1, nx = -(B.z - A.z) / L * off, nz = (B.x - A.x) / L * off, n = Math.max(1, Math.ceil(L / 3));
+          for (let j = 0; j < n; j++) { const a = j / n, b = (j + 1) / n, xa = A.x + nx + (B.x - A.x) * a, za = A.z + nz + (B.z - A.z) * a, xb = A.x + nx + (B.x - A.x) * b, zb = A.z + nz + (B.z - A.z) * b; pushSeg(P2, C2, [xa, TER.heightAt(xa, za) + 0.4, za], [xb, TER.heightAt(xb, zb) + 0.4, zb], c); }
+        }
+      };
+      const c = q.node !== undefined || q.road !== undefined ? 0x60ff90 : 0xff60c0, y = TER.heightAt(q.x, q.z);
+      pushSeg(P2, C2, [q.x, y, q.z], [q.x, y + 3, q.z], c);
+      if (S.roadLast >= 0) {
+        const plan = roadPlan(q);
+        if (plan) { line(plan, 0xffffff, 0); line(plan, c, S.roadW / 2); line(plan, c, -S.roadW / 2); }
+        if (S.curveCtl) { const A = NODES[S.roadLast]; line([{ x: A.x, z: A.z }, S.curveCtl], 0x9fe0ff, 0); }
+      }
     }
     setLines(selL, P2, C2);
   }
@@ -674,6 +731,54 @@ export function makeDev(o) {
     else if (s.kind === 'prop') { removeProp(s.p); TER.applyColliders(); S.sel = null; }
     markDirty('e'); dirtyOverlay(); renderPanel();
   }
+  // ---------------- copy / paste / duplicate, snapping, nudging (2026-12-19) ----------------
+  let clip = null;   // { type, r, s, t }
+  function copySel() {
+    const s = S.sel; if (!s || s.kind !== 'prop') return false;
+    clip = { type: s.p.type, r: s.p.r, s: s.p.s || 1, ...(s.p.t ? { t: s.p.t } : {}) };
+    toast && toast('Copied ' + propLabel(clip.type)); renderPanel(); return true;
+  }
+  function addPropAt(src, x, z) {
+    pushUndo();
+    const p = placeProp({ id: nid(), type: src.type, x, z, r: src.r, s: src.s || 1, ...(src.t ? { t: src.t } : {}) });
+    snapProp(p, x, z); TER.applyColliders(); S.sel = { kind: 'prop', p }; markDirty('e'); dirtyOverlay(); renderPanel(); return p;
+  }
+  function pasteAt(pt) { if (!clip) { toast && toast('Nothing copied yet'); return; } if (S.tab !== 'objects') setTab('objects'); S.tool = 'select'; addPropAt(clip, pt.x, pt.z); }
+  function duplicateSel() {
+    const s = S.sel; if (!s || s.kind !== 'prop') { toast && toast('Pick a prop or build to duplicate'); return; }
+    const p = s.p, step = Math.max(S.snap || 0, 1.5 * (p.s || 1));   // one step to the prop's right, so a row grows by repeating Ctrl+D
+    addPropAt(p, p.x + Math.cos(p.r) * step, p.z - Math.sin(p.r) * step);
+  }
+  const SNAPS = [0, 0.5, 1, 2];
+  function cycleSnap() { S.snap = SNAPS[(SNAPS.indexOf(S.snap) + 1) % SNAPS.length]; toast && toast(S.snap ? `Snap to a ${S.snap} m grid` : 'Grid snap off'); renderPanel(); }
+  // Put a prop where it was dragged / placed: on the grid, or lined up along the nearest road's edge facing the road.
+  function snapProp(p, x, z) {
+    let nx = x, nz = z;
+    if (S.snapRoad && EDGES.length) {
+      const nr = RD.nearestRoad(x, z), e = nr && EDGES[nr.k];
+      if (e && nr.d < e.w / 2 + 10) {
+        const d = colDef(p.type), s = p.s || 1, half = d ? (d.kind === 'circle' ? d.r : d.d / 2) * s : 0.4;
+        let ux = x - nr.x, uz = z - nr.z, L = Math.hypot(ux, uz);
+        if (L < 1e-3) { const A = NODES[e.a], B = NODES[e.b]; ux = -(B.z - A.z); uz = B.x - A.x; L = Math.hypot(ux, uz) || 1; }
+        ux /= L; uz /= L;
+        const off = e.w / 2 + S.roadGap + half;
+        nx = nr.x + ux * off; nz = nr.z + uz * off; p.r = Math.atan2(-ux, -uz);
+      }
+    } else if (S.snap) { nx = Math.round(x / S.snap) * S.snap; nz = Math.round(z / S.snap) * S.snap; }
+    p.x = nx; p.z = nz; syncProp(p);
+  }
+  const nudgeable = () => !!S.sel && ['prop', 'group', 'col', 'added', 'light'].includes(S.sel.kind) && ['objects', 'colliders', 'lights'].includes(S.tab);
+  let nudgeT = 0;
+  function nudge(k, big) {
+    const st = big ? 1 : S.snap || 0.1, fx = Math.sin(cam.yaw), fz = Math.cos(cam.yaw);   // relative to the camera: up = away
+    const [ax, az] = { arrowup: [-fx, -fz], arrowdown: [fx, fz], arrowleft: [-fz, fx], arrowright: [fz, -fx] }[k];
+    // snap the move to the closest world axis so a grid stays a grid
+    const [dx, dz] = Math.abs(ax) > Math.abs(az) ? [Math.sign(ax) * st, 0] : [0, Math.sign(az) * st];
+    const now = performance.now(); if (now - nudgeT > 700) pushUndo(); nudgeT = now;
+    if (S.sel.kind === 'light') { const L = S.sel.L; detachLight(L); L.x += dx; L.z += dz; syncLight(L); lightsChanged(); }
+    else moveSel(dx, dz);
+    markDirty('e'); dirtyOverlay(); renderPanel();
+  }
   // ---------------- road editing ----------------
   let roadT = 0;
   const live = (i) => NODES[i] && !NODES[i].dead;
@@ -712,21 +817,103 @@ export function makeDev(o) {
     NODES[i].dead = true; NODES[i].x = 1e5 + i * 10; NODES[i].z = 1e5;
     S.sel = null; roadsDone(); renderPanel();
   }
-  function roadTap(pt, sx, sy) {
-    // draw mode: tap a point, a road (splits it) or open ground; each tap after the first lays road to it
-    pushUndo();
-    let i = nodeNear(pt, sx, sy);
-    if (i < 0) {
-      const nr = RD.nearestRoad(pt.x, pt.z);
-      if (nr && nr.d < EDGES[nr.k].w / 2 && nr.t > 0.05 && nr.t < 0.95) i = splitEdge(nr.k, nr.x, nr.z);
-      else i = addNode(pt.x, pt.z);
+  // ---------- road drawing like a city builder (diet, 2026-12-19: "remove, add, and edit roads with some kind of snap/draw
+  // ability similar to that of cities skylines") ----------
+  // Straight: click to start, each click lays a straight piece. Curve: start, a bend point, then the end. Freeform: start,
+  // then the end; the road leaves the start along the road it grows from. Snapping (toggle): onto road points and roads
+  // (the road gets split into a junction), angles in 15° steps from the road you grow from, lengths in 2 m steps, a 2 m grid
+  // for the first point. New roads that cross old ones make junctions there. Upgrade: click a road to give it the chosen
+  // type and width. Bulldoze: click a road or a road point to remove it.
+  const D15 = Math.PI / 12;
+  function anchorTan(i) {
+    if (S.roadTan) return S.roadTan;
+    const inc = EDGES.filter((e) => e.a === i || e.b === i); if (inc.length !== 1) return null;
+    const o = NODES[inc[0].a === i ? inc[0].b : inc[0].a], n = NODES[i], L = Math.hypot(n.x - o.x, n.z - o.z) || 1;
+    return { x: (n.x - o.x) / L, z: (n.z - o.z) / L };
+  }
+  /** The cursor after snapping: { x, z, node?, road?, info } */
+  function snapRoadPt(pt, sx, sy) {
+    const i = nodeNear(pt, sx, sy);
+    if (i >= 0 && i !== S.roadLast) return { x: NODES[i].x, z: NODES[i].z, node: i, info: 'join' };
+    const nr = RD.nearestRoad(pt.x, pt.z);
+    if (nr && nr.d < EDGES[nr.k].w / 2 + 0.5 && nr.t > 0.03 && nr.t < 0.97 && !(S.roadLast >= 0 && (EDGES[nr.k].a === S.roadLast || EDGES[nr.k].b === S.roadLast))) return { x: nr.x, z: nr.z, road: nr.k, info: 'junction' };
+    const A = S.roadLast >= 0 ? NODES[S.roadLast] : null;
+    if (!S.roadSnap) return { x: pt.x, z: pt.z };
+    if (!A) return { x: Math.round(pt.x / 2) * 2, z: Math.round(pt.z / 2) * 2 };
+    if (S.roadMode === 'curve' && !S.curveCtl) {   // the bend point: hold the line of the road we grow from when close to it
+      const t = anchorTan(S.roadLast), dx = pt.x - A.x, dz = pt.z - A.z, L = Math.hypot(dx, dz);
+      if (t && L > 0.5 && (dx * t.x + dz * t.z) / L > Math.cos(D15 * 2)) { const l = Math.round(L / 2) * 2; return { x: A.x + t.x * l, z: A.z + t.z * l, info: 'straight on' }; }
     }
-    if (S.roadLast >= 0 && i === S.roadLast) { S.roadLast = -1; if (!deg(i)) { NODES[i].dead = true; NODES[i].x = 1e5 + i * 10; NODES[i].z = 1e5; } roadsDone(); renderPanel(); return; }
-    if (S.roadLast >= 0 && live(S.roadLast)) connect(S.roadLast, i);
-    S.roadLast = i; S.sel = { kind: 'node', i };
+    const t = anchorTan(S.roadLast), base = t ? Math.atan2(t.z, t.x) : 0;
+    const dx = pt.x - A.x, dz = pt.z - A.z, L = Math.max(2, Math.round(Math.hypot(dx, dz) / 2) * 2);
+    let ang = Math.atan2(dz, dx);
+    const k = Math.round((ang - base) / D15), sa = base + k * D15;
+    let diff = Math.atan2(Math.sin(ang - sa), Math.cos(ang - sa));
+    if (Math.abs(diff) < D15 / 3) ang = sa;
+    return { x: A.x + Math.cos(ang) * L, z: A.z + Math.sin(ang) * L };
+  }
+  /** Centre line of the road that a click at q would lay (anchor first). */
+  function roadPlan(q) {
+    const A = NODES[S.roadLast]; if (!A || !q) return null;
+    let C = null;
+    if (S.roadMode === 'curve' && S.curveCtl) C = S.curveCtl;
+    else if (S.roadMode === 'free') { const t = anchorTan(S.roadLast); if (t) { const L = Math.hypot(q.x - A.x, q.z - A.z) / 2; C = { x: A.x + t.x * L, z: A.z + t.z * L }; } }
+    if (S.roadMode === 'curve' && !S.curveCtl) return [{ x: A.x, z: A.z }, q];   // still picking the bend point
+    if (!C) return [{ x: A.x, z: A.z }, q];
+    const len = Math.hypot(C.x - A.x, C.z - A.z) + Math.hypot(q.x - C.x, q.z - C.z), n = Math.max(2, Math.min(24, Math.ceil(len / 9))), out = [];
+    for (let i = 0; i <= n; i++) { const t = i / n, a = (1 - t) * (1 - t), b = 2 * t * (1 - t), c = t * t; out.push({ x: a * A.x + b * C.x + c * q.x, z: a * A.z + b * C.z + c * q.z }); }
+    return out;
+  }
+  const segX = (ax, az, bx, bz, cx, cz, dx, dz) => {
+    const r1x = bx - ax, r1z = bz - az, r2x = dx - cx, r2z = dz - cz, den = r1x * r2z - r1z * r2x; if (Math.abs(den) < 1e-9) return null;
+    const t = ((cx - ax) * r2z - (cz - az) * r2x) / den, u = ((cx - ax) * r1z - (cz - az) * r1x) / den;
+    return t > 0.01 && t < 0.99 && u > 0.01 && u < 0.99 ? { t, x: ax + r1x * t, z: az + r1z * t } : null;
+  };
+  /** Road from node a to node b; where it crosses an old road both are split into a junction. */
+  function layEdge(a, b, guard = 0) {
+    const A = NODES[a], B = NODES[b]; let best = null;
+    EDGES.forEach((e, k) => {
+      if (e.a === a || e.b === a || e.a === b || e.b === b) return;
+      const P = NODES[e.a], Q = NODES[e.b], x = segX(A.x, A.z, B.x, B.z, P.x, P.z, Q.x, Q.z);
+      if (x && (!best || x.t < best.t)) best = { ...x, k };
+    });
+    if (best && guard < 30) { const i = splitEdge(best.k, best.x, best.z); connect(a, i); layEdge(i, b, guard + 1); return; }
+    connect(a, b);
+  }
+  function placeRoadPt(q) { return q.node !== undefined ? q.node : q.road !== undefined ? splitEdge(q.road, q.x, q.z) : addNode(q.x, q.z); }
+  function roadClick(pt, sx, sy) {
+    const q = snapRoadPt(pt, sx, sy);
+    if (S.roadLast >= 0 && nodeNear(pt, sx, sy) === S.roadLast && !S.curveCtl) { finishRoad(); return; }   // click the white point again: stop
+    pushUndo();
+    if (S.roadLast < 0) { S.roadLast = placeRoadPt(q); S.roadTan = null; S.curveCtl = null; S.sel = { kind: 'node', i: S.roadLast }; roadsDone(); renderPanel(); return; }
+    if (S.roadMode === 'curve' && !S.curveCtl) { undo.pop(); S.curveCtl = { x: q.x, z: q.z }; dirtyOverlay(); renderPanel(); return; }
+    const plan = roadPlan(q); if (!plan) return;
+    let prev = S.roadLast;
+    for (let i = 1; i < plan.length - 1; i++) { const n = addNode(plan[i].x, plan[i].z); layEdge(prev, n); prev = n; }
+    const end = placeRoadPt(q); layEdge(prev, end);
+    const p0 = plan[plan.length - 2], p1 = plan[plan.length - 1], L = Math.hypot(p1.x - p0.x, p1.z - p0.z) || 1;
+    S.roadTan = { x: (p1.x - p0.x) / L, z: (p1.z - p0.z) / L }; S.curveCtl = null;
+    // joined an old road or point: the road is done, like a city builder; otherwise keep going from the end
+    if (q.node !== undefined || q.road !== undefined) { S.roadLast = -1; S.roadTan = null; S.sel = null; } else { S.roadLast = end; S.sel = { kind: 'node', i: end }; }
+    roadsDone(); renderPanel();
+  }
+  function bulldoze(pt, sx, sy) {
+    const i = nodeNear(pt, sx, sy);
+    const kill = (n) => { if (live(n) && !deg(n)) { NODES[n].dead = true; NODES[n].x = 1e5 + n * 10; NODES[n].z = 1e5; } };
+    if (i >= 0 && deg(i)) {
+      pushUndo(); const ends = []; for (let k = EDGES.length - 1; k >= 0; k--) { const e = EDGES[k]; if (e.a === i || e.b === i) { ends.push(e.a === i ? e.b : e.a); EDGES.splice(k, 1); } }
+      kill(i); ends.forEach(kill); S.sel = null; roadsDone(); renderPanel(); return;
+    }
+    const nr = RD.nearestRoad(pt.x, pt.z);
+    if (nr && nr.d < EDGES[nr.k].w / 2 + 1) { pushUndo(); const e = EDGES[nr.k]; EDGES.splice(nr.k, 1); kill(e.a); kill(e.b); S.sel = null; roadsDone(); renderPanel(); }
+  }
+  function upgradeRoad(pt) {
+    const nr = RD.nearestRoad(pt.x, pt.z); if (!nr || nr.d > EDGES[nr.k].w / 2 + 1) return;
+    pushUndo(); const e = EDGES[nr.k], t = S.roadType; RD.setType(e, t); e.w = S.roadW; e.nt = RD.isPath(t) ? true : e.nt && !RD.isPath(RD.etype(e));
     roadsDone(); renderPanel();
   }
   function finishRoad() {
+    S.curveCtl = null; S.roadTan = null;
     const i = S.roadLast; S.roadLast = -1;
     if (i >= 0 && live(i) && !deg(i)) { NODES[i].dead = true; NODES[i].x = 1e5 + i * 10; NODES[i].z = 1e5; S.sel = null; }
     roadsDone(); renderPanel();
@@ -909,7 +1096,7 @@ export function makeDev(o) {
       return;
     }
     if (S.tab === 'roads') {
-      if (S.tool === 'draw') { NODES.forEach((n, i) => { if (live(i) && (deg(i) || i === S.roadLast)) handles.push({ x: n.x, y: TER.heightAt(n.x, n.z) + 0.4, z: n.z, c: i === S.roadLast ? 0xffffff : 0xff60c0, small: i !== S.roadLast, drag: () => {} }); }); return; }
+      if (S.tool !== 'select') { NODES.forEach((n, i) => { if (live(i) && (deg(i) || i === S.roadLast)) handles.push({ x: n.x, y: TER.heightAt(n.x, n.z) + 0.4, z: n.z, c: i === S.roadLast ? 0xffffff : 0xff60c0, small: i !== S.roadLast, drag: () => {} }); }); return; }
       NODES.forEach((n, i) => {
         if (!live(i) || !deg(i)) return;
         const on = S.sel && S.sel.kind === 'node' && S.sel.i === i;
@@ -1013,7 +1200,9 @@ export function makeDev(o) {
     const orbit = e.button === 2 || e.button === 1 || (e.button === 0 && e.altKey);
     if (orbit) { drag = { mode: 'orbit', x: e.clientX, y: e.clientY }; return; }
     const pt0 = groundPoint(e.clientX, e.clientY);
-    if (S.tab === 'roads' && S.tool === 'draw') { if (pt0) roadTap(pt0, e.clientX, e.clientY); drag = { mode: 'none' }; return; }
+    if (S.tab === 'roads' && S.tool === 'draw') { if (pt0) roadClick(pt0, e.clientX, e.clientY); drag = { mode: 'none' }; return; }
+    if (S.tab === 'roads' && S.tool === 'bulldoze') { if (pt0) bulldoze(pt0, e.clientX, e.clientY); drag = { mode: 'none' }; return; }
+    if (S.tab === 'roads' && S.tool === 'upgrade') { if (pt0) upgradeRoad(pt0); drag = { mode: 'none' }; return; }
     // handles first
     const h = hitHandle(e.clientX, e.clientY);
     if (h && h.node !== undefined && !(S.sel && S.sel.kind === 'node' && S.sel.i === h.node)) { S.sel = { kind: 'node', i: h.node }; renderPanel(); dirtyOverlay(); }
@@ -1065,9 +1254,10 @@ export function makeDev(o) {
     }
     if (S.tab === 'objects' && S.tool === 'place' && pt) {
       pushUndo();
-      const p = placeProp({ id: nid(), type: S.prop, x: pt.x, z: pt.z, r: S.prop.startsWith('bp:') ? cam.yaw : cam.yaw + Math.PI, s: 1 });
+      const p = placeProp({ id: nid(), type: S.prop, x: pt.x, z: pt.z, r: S.prop.startsWith('bp:') ? cam.yaw : cam.yaw + Math.PI, s: 1, ...(PROPS[S.prop] && PROPS[S.prop].text ? { t: PROPS[S.prop].text } : {}) });
+      snapProp(p, pt.x, pt.z);
       TER.applyColliders(); S.sel = { kind: 'prop', p }; markDirty('e'); dirtyOverlay(); renderPanel();
-      drag = { mode: 'move', last: pt, moved: false }; return;
+      drag = { mode: 'move', last: pt, moved: false, raw: { x: pt.x, z: pt.z } }; return;
     }
     drag = { mode: 'pan', x: e.clientX, y: e.clientY };
   });
@@ -1078,6 +1268,16 @@ export function makeDev(o) {
     if (stroke && stroke.pull) { pull({ dy: stroke.y - e.clientY, dx: e.clientX - stroke.x }); return; }
     const pt = groundPoint(e.clientX, e.clientY);
     if (pt) S.hoverPt = pt;
+    if (S.tab === 'roads' && S.tool === 'draw') {
+      S.roadQ = pt ? snapRoadPt(pt, e.clientX, e.clientY) : null;
+      if (S.roadQ && S.roadLast >= 0 && NODES[S.roadLast]) {
+        const A = NODES[S.roadLast], q = S.roadQ, t = anchorTan(S.roadLast);
+        let txt = `${Math.hypot(q.x - A.x, q.z - A.z).toFixed(0)} m`;
+        if (t) txt += ` · ${Math.abs(Math.round(Math.atan2(t.x * (q.z - A.z) - t.z * (q.x - A.x), t.x * (q.x - A.x) + t.z * (q.z - A.z)) * 180 / Math.PI))}°`;
+        if (q.info) txt += ` · ${q.info}`;
+        hint.textContent = txt + '  ·  ' + (S.roadMode === 'curve' && !S.curveCtl ? 'click the bend point' : 'click to lay road, the white point or Enter stops');
+      }
+    }
     if (stroke && pt) stroke.pt = pt;
     if (!drag) return;
     if (drag.mode === 'orbit') { cam.yaw -= (e.clientX - drag.x) * 0.006; cam.pitch = Math.max(0.12, Math.min(1.5, cam.pitch + (e.clientY - drag.y) * 0.005)); drag.x = e.clientX; drag.y = e.clientY; }
@@ -1086,6 +1286,11 @@ export function makeDev(o) {
     else if (drag.mode === 'edge' && pt && S.sel && S.sel.kind === 'edge' && EDGES[S.sel.k]) {
       const e = EDGES[S.sel.k], dx = pt.x - drag.last.x, dz = pt.z - drag.last.z;
       if (Math.abs(dx) + Math.abs(dz) > 0.001) { for (const i of [e.a, e.b]) { NODES[i].x += dx; NODES[i].z += dz; } drag.last = pt; drag.moved = true; roadsLive(); }
+    }
+    else if (drag.mode === 'move' && pt && S.sel && S.sel.kind === 'prop' && (S.snap || S.snapRoad)) {
+      const p = S.sel.p; drag.raw ||= { x: p.x, z: p.z };
+      const dx = pt.x - drag.last.x, dz = pt.z - drag.last.z;
+      if (Math.abs(dx) + Math.abs(dz) > 0.001) { drag.raw.x += dx; drag.raw.z += dz; drag.last = pt; drag.moved = true; snapProp(p, drag.raw.x, drag.raw.z); TER.applyColliders(); dirtyOverlay(); }
     }
     else if (drag.mode === 'move' && pt) { const dx = pt.x - drag.last.x, dz = pt.z - drag.last.z; if (Math.abs(dx) + Math.abs(dz) > 0.001) { moveSel(dx, dz); drag.last = pt; drag.moved = true; } }
     else if (drag.mode === 'part' && pt && drag.last && bpInst) {
@@ -1125,13 +1330,18 @@ export function makeDev(o) {
   const held = new Set();
   addEventListener('keydown', (e) => {
     const typing = e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT');
-    if (SHARE) return;
+    if (!EDITOR) return;
     if (e.key === 'F2') { e.preventDefault(); toggleOpen(); return; }
     if (e.key === 'F3') { e.preventDefault(); setEditing(!S.editing); return; }
     if (!S.editing || typing) return;
     const k = e.key.toLowerCase();
     held.add(k);
     if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); doUndo(); return; }
+    if ((e.ctrlKey || e.metaKey) && k === 'c') { if (copySel()) e.preventDefault(); return; }
+    if ((e.ctrlKey || e.metaKey) && k === 'v') { e.preventDefault(); pasteAt(S.hoverPt || { x: cam.x, z: cam.z }); return; }
+    if ((e.ctrlKey || e.metaKey) && k === 'd') { e.preventDefault(); duplicateSel(); return; }
+    if (k === 'g' && !e.ctrlKey && !e.metaKey) { cycleSnap(); return; }
+    if (k.startsWith('arrow') && nudgeable()) { e.preventDefault(); held.delete(k); nudge(k, e.shiftKey); return; }
     if (S.tab === 'roads' && S.roadLast >= 0 && (k === 'enter' || k === 'escape')) { finishRoad(); return; }
     if (S.tab === 'roads' && S.sel && (k === 'delete' || k === 'backspace')) { e.preventDefault(); if (S.sel.kind === 'edge') deleteEdge(S.sel.k); else if (S.sel.kind === 'node') deleteNode(S.sel.i); return; }
     if (S.drawPts) {
@@ -1156,18 +1366,19 @@ export function makeDev(o) {
   addEventListener('blur', () => held.clear());
 
   // ---------------- UI ----------------
-  const btn = document.createElement('button'); btn.id = 'devbtn'; btn.textContent = 'DEV'; document.body.appendChild(btn); if (SHARE) btn.style.display = 'none';
+  const btn = document.createElement('button'); btn.id = 'devbtn'; btn.textContent = 'DEV'; document.body.appendChild(btn); if (!EDITOR) btn.style.display = 'none';
   btn.addEventListener('click', (e) => { e.stopPropagation(); toggleOpen(); });
   const hint = document.createElement('div'); hint.id = 'devhint'; document.body.appendChild(hint);
   const panel = document.createElement('div'); panel.id = 'dev'; document.body.appendChild(panel);
   ['pointerdown', 'pointermove', 'pointerup', 'wheel', 'keydown'].forEach((ev) => panel.addEventListener(ev, (e) => e.stopPropagation(), { passive: true }));
   const title = document.querySelector('#title .card');
-  if (title && !SHARE) {
+  if (title && EDITOR) {
     const b = document.createElement('button'); b.textContent = 'WORLD EDITOR'; b.style.marginLeft = '8px';
     b.addEventListener('click', () => { document.getElementById('title').style.display = 'none'; document.body.classList.remove('titled'); S.fromTitle = true; S.open = true; setEditing(true); });
     const start = title.querySelector('#start'); if (start) start.after(b); else title.appendChild(b);
   }
   function toggleOpen() {
+    if (!EDITOR) return;
     S.open = !S.open;
     if (!S.open && S.editing) setEditing(false);
     if (S.open && document.pointerLockElement) document.exitPointerLock();
@@ -1183,7 +1394,7 @@ export function makeDev(o) {
   }
   let saved = null;
   function setEditing(on) {
-    if (on === S.editing) return;
+    if (on === S.editing || (on && !EDITOR)) return;
     S.editing = on;
     if (on) {
       S.open = true;
@@ -1224,6 +1435,7 @@ export function makeDev(o) {
   const hex = (c) => '#' + ((c >>> 0) & 0xffffff).toString(16).padStart(6, '0');
   const num = (k, lab, v, step = 0.1) => `<span>${lab}</span><input type="number" step="${step}" data-f="${k}" value="${(+v).toFixed(2)}">`;
 
+  const snapHTML = () => `<h4>Snap</h4><div class="row">${SNAPS.map((v) => `<button data-snap="${v}" class="${S.snap === v ? 'on' : ''}">${v ? v + ' m' : 'Off'}</button>`).join('')}<button data-a="snaproad" class="${S.snapRoad ? 'on' : ''}">Road edge</button></div>${S.snapRoad ? `<div class="grid2">${num('rgap', 'gap from road', S.roadGap, 0.1)}</div><div class="muted">Dragged or placed props line up along the nearest road and face it.</div>` : ''}`;
   function inspectorHTML() {
     const sel = S.sel; if (!sel) return '';
     const a = selAnchor();
@@ -1232,7 +1444,7 @@ export function makeDev(o) {
     const q = sel.kind === 'col' ? TER.liveCanon(sel.m) : sel.kind === 'added' ? sel.a.q : null;
     if (q) h += `<div class="grid2" style="margin-top:4px">${num('cx', 'x', q.cx)}${num('cz', 'z', q.cz)}${q.kind === 'circle' ? num('r', 'radius', q.r) : q.kind === 'poly' ? '' : num('w', 'width', q.w) + num('d', 'depth', q.d)}${num('h', 'height', q.h)}${q.kind !== 'circle' ? num('rot', 'turn°', (q.rot || 0) * 180 / Math.PI, 1) : ''}</div>`;
     if (q && q.kind === 'poly') h += `<div class="muted">${q.pts.length} corners. Drag a corner to move it, drag a small dot between corners to add one.</div><div class="row"><button data-a="delvtx" ${S.vtx >= 0 && S.vtx < q.pts.length && q.pts.length > 3 ? '' : 'disabled'}>Remove ${S.vtx >= 0 && S.vtx < q.pts.length ? 'corner ' + (S.vtx + 1) : 'corner (pick one)'}</button></div>`;
-    if (sel.kind === 'prop') h += `<div class="grid2" style="margin-top:4px">${num('s', 'size×', sel.p.s || 1, 0.05)}${num('pr', 'turn°', sel.p.r * 180 / Math.PI, 1)}</div>${sel.p.type.startsWith('bp:') ? '<div class="row"><button data-a="editbp">Edit this build</button></div>' : ''}`;
+    if (sel.kind === 'prop') h += `<div class="grid2" style="margin-top:4px">${num('s', 'size×', sel.p.s || 1, 0.05)}${num('pr', 'turn°', sel.p.r * 180 / Math.PI, 1)}</div>${PROPS[sel.p.type] && PROPS[sel.p.type].text ? `<label>Sign text <input type="text" maxlength="24" data-ptext value="${esc(sel.p.t || '')}"></label>` : ''}<div class="row"><button data-a="copy">Copy</button><button data-a="dup">Duplicate</button>${sel.p.type.startsWith('bp:') ? '<button data-a="editbp">Edit this build</button>' : ''}</div>`;
     h += `<div class="row" style="margin-top:6px"><button data-a="rotl">⟲ 15°</button><button data-a="rotr">⟳ 15°</button><button data-a="level">Level ground</button></div>
       <div class="row"><button class="warn" data-a="del">${sel.kind === 'group' ? (TER.groups[sel.g].hide ? 'Restore' : 'Remove') : 'Delete'}</button>${sel.kind === 'group' || (sel.kind === 'col' && sel.m.ov) ? '<button data-a="reset">Reset to original</button>' : ''}<button data-a="desel">Deselect</button></div>`;
     return h;
@@ -1277,11 +1489,16 @@ export function makeDev(o) {
       return h;
     }
     if (t === 'roads') {
-      let h = `<div class="row"><button data-t="select" class="${S.tool === 'select' ? 'on' : ''}">Select / move</button><button data-t="draw" class="${S.tool === 'draw' ? 'on' : ''}">Draw road / path</button></div>`;
-      if (S.tool === 'draw') h += `<h4>New road or path</h4><div class="row">${RTYPES.map(([k, l]) => `<button data-rt="${k}" class="${S.roadType === k ? 'on' : ''}">${l}</button>`).join('')}</div>
-        <label>Width <input type="range" min="1" max="24" step="0.5" data-rw value="${S.roadW}"><span>${S.roadW} m</span></label>
-        <div class="muted">${S.roadLast >= 0 ? 'Tap to lay road to the next point. Tapping a road or a pink point joins it. Tap the white point again (or Done) to stop.' : 'Tap a pink point, a road, or open ground to start.'}</div>
+      let h = `<div class="row">${[['select', 'Select / move'], ['draw', 'Draw'], ['upgrade', 'Upgrade'], ['bulldoze', 'Bulldoze']].map(([k, l]) => `<button data-t="${k}" class="${S.tool === k ? 'on' : ''}${k === 'bulldoze' ? ' warn' : ''}">${l}</button>`).join('')}</div>`;
+      const typeRow = `<div class="row">${RTYPES.map(([k, l]) => `<button data-rt="${k}" class="${S.roadType === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+        <label>Width <input type="range" min="1" max="24" step="0.5" data-rw value="${S.roadW}"><span>${S.roadW} m</span></label>`;
+      if (S.tool === 'draw') h += `<h4>Shape</h4><div class="row">${[['straight', 'Straight'], ['curve', 'Curve'], ['free', 'Freeform']].map(([k, l]) => `<button data-rm="${k}" class="${S.roadMode === k ? 'on' : ''}">${l}</button>`).join('')}<button data-a="rsnap" class="${S.roadSnap ? 'on' : ''}">Snap ${S.roadSnap ? 'on' : 'off'}</button></div>
+        <h4>Road</h4>${typeRow}
+        <div class="muted">${S.roadLast < 0 ? 'Click open ground, a road or a road point to start.' : S.roadMode === 'curve' && !S.curveCtl ? 'Click where the curve bends.' : 'Click to lay road. Ending on a road or point joins it and stops. Click the white point, Done or Enter to stop.'}
+        Green = it will join there. Snap: angles in 15° steps from the road you grow from, 2 m lengths. Crossing a road makes a junction.</div>
         ${S.roadLast >= 0 ? '<div class="row"><button data-a="roaddone" class="on">Done</button></div>' : ''}`;
+      else if (S.tool === 'upgrade') h += `<h4>Change roads to</h4>${typeRow}<div class="muted">Click a road to give it this type and width.</div>`;
+      else if (S.tool === 'bulldoze') h += `<div class="muted">Click a road to remove it, or a pink point to remove it with every road that meets there. Ctrl+Z brings it back.</div>`;
       else h += `<div class="muted">Drag a pink point to bend a road. Tap a road to pick it.</div>`;
       const s = S.sel;
       if (s && s.kind === 'edge' && EDGES[s.k]) {
@@ -1304,7 +1521,10 @@ export function makeDev(o) {
     if (t === 'objects') {
       const builds = Object.entries(bps);
       return `<div class="row"><button data-t="select" class="${S.tool === 'select' ? 'on' : ''}">Select / move</button><button data-t="place" class="${S.tool === 'place' ? 'on' : ''}">Place</button></div>
-      ${S.tool === 'place' ? `<h4>Props</h4><div class="row">${Object.entries(PROPS).map(([k, d]) => `<button data-pr="${k}" class="${S.prop === k ? 'on' : ''}">${d.label}</button>`).join('')}</div>
+      ${snapHTML()}
+      ${clip ? `<div class="row"><button data-a="paste">Paste ${esc(propLabel(clip.type))} here</button></div>` : ''}
+      ${S.tool === 'place' ? `${CATS.map((c) => `<h4>${c}</h4><div class="row">${Object.entries(PROPS).filter(([, d]) => d.cat === c).map(([k, d]) => `<button data-pr="${k}" class="${S.prop === k ? 'on' : ''}">${d.label}</button>`).join('')}</div>`).join('')}
+        ${gen && gen.sprites().length ? `<h4>Your sprites</h4><div class="row">${gen.sprites().map(([id, n]) => `<button data-pr="sp:${id}" class="${S.prop === 'sp:' + id ? 'on' : ''}">${esc(n)}</button>`).join('')}</div>` : ''}
         <h4>Your builds</h4>${builds.length ? `<div class="row">${builds.map(([id, b]) => `<button data-pr="bp:${id}" class="${S.prop === 'bp:' + id ? 'on' : ''}">${esc(b.name)}</button>`).join('')}</div>` : '<div class="muted">None yet. Make one in the Build tab.</div>'}
         <div class="muted">Tap the ground to place it.</div>` : '<div class="muted">Tap a building, tree or prop. Drag it to move it, pull the handles to scale or turn it.</div>'}
       ${inspectorHTML()}`;
@@ -1326,12 +1546,15 @@ export function makeDev(o) {
       <h4>Parts</h4><div class="row">${bp.parts.map((p, i) => `<button data-part="${i}" class="${i === S.part ? 'on' : ''}">${i + 1}. ${SHAPES[p.sh] || p.sh}</button>`).join('')}</div>
       ${pt ? `<h4>Part ${S.part + 1}</h4>
         <div class="row"><select data-pf="sh">${Object.entries(SHAPES).map(([k, l]) => `<option value="${k}" ${pt.sh === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
-        <select data-pf="key">${MATS.filter((k) => WM[k]).map((k) => `<option value="${k}" ${pt.key === k ? 'selected' : ''}>${k}</option>`).join('')}</select>
+        <select data-pf="key">${[...MATS.filter((k) => WM[k]), ...(gen ? gen.texKeys() : [])].map((k) => `<option value="${k}" ${pt.key === k ? 'selected' : ''}>${k}</option>`).join('')}</select>
         <input type="color" data-pf="col" value="${hex(pt.col)}"></div>
         <div class="grid2">${num('px', 'x', pt.x)}${num('pz', 'z', pt.z)}${num('py', 'up', pt.y)}${num('pry', 'turn°', (pt.ry || 0) * 180 / Math.PI, 1)}${num('pw', 'width', pt.w)}${num('pd', 'depth', pt.d)}${num('ph', 'height', pt.h)}</div>
         <div class="row" style="margin-top:4px"><button data-a="duppart">Duplicate</button><button class="warn" data-a="delpart">Delete part</button></div>` : '<div class="muted">Tap a part in the world or in the list.</div>'}`;
     }
+    if (t === 'gen') return gen ? gen.html() : '';
     if (t === 'save') return `<div class="stat dv-status">${esc(status)}</div>
+      <div class="row" style="margin-top:6px"><button data-a="saveworld" class="on">Save to world</button></div>
+      <div class="muted">Saves to Claude now and downloads the world file (maple-grove-world.json). Send that file to Claude, or say "pull the dev world", and it goes into the game for everyone.${BAKED && bakedAt('edits') ? ` This build's world: ${new Date(bakedAt('edits')).toLocaleString()}.` : ''}</div>
       <div class="row" style="margin-top:6px"><button data-a="save">Save now</button><button data-a="undo">Undo</button>${S.editing ? '<button data-a="play">Play from here</button>' : ''}</div>
       <div class="muted" style="margin-top:6px">Your terrain, moved objects, colliders, props and builds are stored with the game, so Claude can read them too.</div>
       <h4>Stats</h4><div class="stat" id="dv-stats"></div>`;
@@ -1340,7 +1563,7 @@ export function makeDev(o) {
   function renderPanel() {
     panel.classList.toggle('open', S.open);
     try { localStorage.setItem('mg-dev-view', JSON.stringify(view)); } catch (e) { /* storage blocked */ }
-    hint.textContent = (HINTS[S.tab] || '') + '  ·  Right drag orbit · wheel zoom · WASD pan · Ctrl+Z undo · 1-9 tabs';
+    hint.textContent = (HINTS[S.tab] || '') + '  ·  Right drag orbit · wheel zoom · WASD pan · arrows nudge · Ctrl+C/V/D copy, paste, duplicate · G grid · Ctrl+Z undo · 1-9 tabs';
     if (!S.open) return;
     const body = panel.querySelector('.dv-body'), sc = body ? body.scrollTop : 0;
     panel.classList.toggle('min', !!S.min);
@@ -1364,6 +1587,8 @@ export function makeDev(o) {
     if (d.lpre) S.lpre = d.lpre;
     if (a === 'lreset' && S.sel && S.sel.kind === 'light') { pushUndo(); resetLight(S.sel.L); markDirty('e'); dirtyOverlay(); }
     if (d.rt) { S.roadType = d.rt; S.roadW = RD.DEFAULT_W[d.rt]; }
+    if (d.rm) { S.roadMode = d.rm; S.curveCtl = null; }
+    if (a === 'rsnap') S.roadSnap = !S.roadSnap;
     if (d.et && S.sel && S.sel.kind === 'edge' && EDGES[S.sel.k]) { pushUndo(); const e = EDGES[S.sel.k]; RD.setType(e, d.et); e.w = RD.DEFAULT_W[d.et]; e.nt = RD.isPath(d.et) ? true : e.nt && !RD.isPath(RD.etype(e)); roadsDone(); }
     if (a === 'roaddone') { finishRoad(); return; }
     if (a === 'delroad' && S.sel && S.sel.kind === 'edge') { deleteEdge(S.sel.k); return; }
@@ -1398,6 +1623,13 @@ export function makeDev(o) {
     if (a === 'undo') { doUndo(); return; }
     if (a === 'play') { playHere(); return; }
     if (a === 'save') { saveTimer = 0; saveNow(); }
+    if (a === 'saveworld') { saveWorld(); return; }
+    if (a === 'copy') copySel();
+    if (a === 'dup') { duplicateSel(); return; }
+    if (a === 'paste') { pasteAt(S.hoverPt || { x: cam.x, z: cam.z }); return; }
+    if (d.snap !== undefined) S.snap = +d.snap;
+    if (a === 'snaproad') S.snapRoad = !S.snapRoad;
+    if (gen && S.tab === 'gen' && gen.click(t, d)) return;
     renderPanel();
   });
   panel.addEventListener('change', (e) => {
@@ -1425,6 +1657,9 @@ export function makeDev(o) {
       roadsDone(); renderPanel(); return;
     }
     if (d.amp !== undefined) { pushUndo(); TER.settings.amp = parseFloat(t.value); TER.computeBase(); TER.recompute(); markDirty('t'); renderPanel(); return; }
+    if (d.ptext !== undefined && S.sel && S.sel.kind === 'prop') { pushUndo(); S.sel.p.t = t.value.slice(0, 24).toUpperCase(); rebuildPropMesh(S.sel.p); markDirty('e'); renderPanel(); return; }
+    if (d.f === 'rgap') { S.roadGap = Math.max(0, Math.min(6, parseFloat(t.value) || 0)); renderPanel(); return; }
+    if (gen && S.tab === 'gen' && gen.change(t, d)) return;
     if (d.bpname !== undefined && S.bp) { pushUndo(); bps[S.bp].name = t.value.slice(0, 40) || 'My build'; markDirty('e'); renderPanel(); return; }
     if (d.bpsolid !== undefined && S.bp) { pushUndo(); bps[S.bp].solid = t.checked; refreshBp(S.bp); markDirty('e'); return; }
     if (d.pf && S.bp && S.part >= 0) {
@@ -1505,6 +1740,7 @@ export function makeDev(o) {
     // brush ring
     const ringAt = S.editing && (S.tab === 'terrain' || (S.tab === 'ground' && S.tool === 'paint')) ? (stroke && stroke.pull ? stroke.pt : S.hoverPt) : null;
     if (S.editing && S.tab === 'roads' && S.tool === 'draw') rebuildSel();
+    if (!(S.editing && S.tab === 'roads' && S.tool === 'draw')) S.roadQ = null;
     ringL.visible = !!ringAt;
     if (ringAt) {
       const P2 = [], C2 = [], c = ringAt, R = S.brush.r;
@@ -1521,9 +1757,17 @@ export function makeDev(o) {
       }
     }
   }
+  if (EDITOR) gen = makeGen({
+    bps, nid, toast, esc, mats: () => MATS.filter((k) => WM[k]),
+    changed: () => { if (S.tab === 'gen') renderPanel(); },
+    dirty: () => { markDirty('e'); for (const p of props) if (p.type.startsWith('sp:') || p.type.startsWith('bp:')) rebuildPropMesh(p); TER.applyColliders(); },
+    onObject: (id) => { S.prop = 'bp:' + id; setTab('objects'); S.tool = 'place'; renderPanel(); },
+    placeSprite: (id) => { S.prop = 'sp:' + id; setTab('objects'); S.tool = 'place'; renderPanel(); },
+  });
+  else if (BAKED && BAKED.edits && BAKED.edits.gen) gen = makeGen({ bps, nid, toast, esc, mats: () => [], changed() {}, dirty() {}, onObject() {}, placeSprite() {}, noSample: true });
   renderPanel();
   startLoad().catch((err) => setStatus('Could not load saved world: ' + (err && err.message)));
-  window.__devcam = cam; window.__dev = { S, view, props, bps, pick, groundPoint, TER, GR, RD, NODES, EDGES, setTab, newBp, addPart, camera, lights, addLight, lightsDoc, setClock, get handles() { return handles; } };
+  window.__devcam = cam; window.__dev = { S, view, props, bps, pick, groundPoint, TER, GR, RD, NODES, EDGES, setTab, newBp, addPart, camera, lights, addLight, lightsDoc, setClock, placeProp, copySel, pasteAt, duplicateSel, snapProp, nudge, roadClick, snapRoadPt, bulldoze, upgradeRoad, finishRoad, saveWorld, serializeEdits, applyEdits, get gen() { return gen; }, get handles() { return handles; } };
   return {
     camera: editorCamera,
     frame,
