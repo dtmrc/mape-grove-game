@@ -64,10 +64,33 @@ const FRAG = `
       if (rr < 1.0) {
         vec3 nrm = q.x * rt + q.y * up - sqrt(1.0 - rr) * uMoon;
         float lit = smoothstep(-0.04, 0.06, dot(nrm, uSunDir));
-        float mare = 0.78 + 0.22 * fbm(q * 2.2 + 3.0) - 0.12 * smoothstep(0.55, 0.7, n(q * 3.0 + 9.0));
-        vec3 surf = vec3(1.05, 1.02, 0.92) * mare * (0.75 + 0.25 * sqrt(1.0 - rr));
+        // surface (diet 2026-12-19: visible craters): dark grey-blue maria, then craters in two sizes, each a bowl lit
+        // on the wall facing the sun with a bright rim, kept below the night bloom so the detail isn't washed out
+        vec2 sp = vec2(dot(uSunDir, rt), dot(uSunDir, up)); sp = length(sp) > 1e-3 ? normalize(sp) : vec2(0.0, 1.0);
+        float maria = smoothstep(0.44, 0.58, fbm(q * 1.4 + vec2(4.2, 1.3)));
+        float surfV = mix(0.86, 0.5, maria) * (0.92 + 0.08 * n(q * 9.0));
+        for (int L = 0; L < 2; L++) {
+          float sc = L == 0 ? 2.6 : 5.5;
+          vec2 g = q * sc + (L == 0 ? vec2(7.1, 2.9) : vec2(1.7, 5.3)), gi = floor(g);
+          for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+            vec2 cid = gi + vec2(float(i), float(j));
+            float hr = h(cid + 17.0);
+            if (hr > (L == 0 ? 0.3 : 0.26)) continue;   // not every cell holds a crater
+            vec2 cc = cid + 0.2 + 0.6 * vec2(h(cid), h(cid + 3.1));
+            float cr = (L == 0 ? 0.3 : 0.22) + 0.2 * h(cid + 7.7);
+            vec2 dv = (g - cc) / cr; float dd = length(dv);
+            if (dd < 1.25) {
+              vec2 dn = dd > 1e-3 ? dv / dd : vec2(0.0);
+              float bowl = smoothstep(1.0, 0.82, dd);                       // inside the rim
+              float wall = dot(dn, sp);                                      // far wall (toward the sun's side) lit, near wall in shadow
+              surfV *= mix(1.0, 0.72 + 0.34 * wall * smoothstep(0.15, 0.9, dd), bowl);
+              surfV += 0.16 * smoothstep(1.25, 1.02, dd) * smoothstep(0.86, 1.0, dd) * (0.6 - 0.4 * wall);   // raised rim
+            }
+          }
+        }
+        vec3 surf = vec3(0.98, 0.97, 0.92) * surfV * (0.72 + 0.28 * sqrt(1.0 - rr));
         vec3 dark = col * 0.82 + vec3(0.02, 0.025, 0.04) * uStars;   // earthshine, hides the stars behind it
-        vec3 mc = mix(dark, surf * 1.25, lit);
+        vec3 mc = mix(dark, surf * 0.78, lit);
         col = mix(col, mc, smoothstep(1.0, 0.86, rr) * uMoonVis);
       }
     }
