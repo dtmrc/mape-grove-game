@@ -49,6 +49,13 @@ export const lamps = [];
 export const lights = [];     // {x,y,z,c,i,d} light sources the dynamic light pool picks from
 export const halos = [];      // {x,y,z,s,c} glow sprites (night)
 export const signMats = [];   // sign materials that glow at night
+export const signs = [];      // every F.sign board, for the world editor: { mesh, text, bg, fg, tw, th, glow } (2026-12-19)
+/** World editor: redraw a map sign with new text / colours. */
+export function restyleSign(sg, text, bg, fg) {
+  const t = TEX.sign(text, bg, fg, sg.tw, sg.th, sg.glow), m = sg.mesh.material;
+  if (m.map !== sg.map0 && m.map) m.map.dispose();
+  m.map = t; m.needsUpdate = true;
+}
 export const flames = [];     // {x,y,z}
 export const worldChunks = []; // merged static meshes, one per material per chunk (debug / stats)
 const MAP = [];               // minimap shapes
@@ -211,7 +218,8 @@ function frame(cx, cz, ry) {
     sign(text, bg, fg, w, h, y, lz, o = {}) {
       const lx = o.lx || 0;
       const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), signMat(TEX.sign(text, bg, fg, o.tw || 256, o.th || 48, o.glow), o.double ? { side: THREE.DoubleSide } : {}));
-      const [x, z] = at(lx, lz); m.position.set(x, y, z); m.rotation.y = ry + (o.rr || 0); SCENE.add(m); return m;
+      const [x, z] = at(lx, lz); m.position.set(x, y, z); m.rotation.y = ry + (o.rr || 0); SCENE.add(m);
+      signs.push({ mesh: m, text, bg, fg, tw: o.tw || 256, th: o.th || 48, glow: o.glow, map0: m.material.map, w, h }); return m;
     },
     light(lx, y, lz, c, i, o = {}) { const [x, z] = at(lx, lz); lights.push({ x, y, z, c, i, ...o }); },
     halo(lx, y, lz, s, c) { const [x, z] = at(lx, lz); halos.push({ x, y, z, s, c }); },

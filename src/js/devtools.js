@@ -12,10 +12,10 @@
 // F2 opens the panel, F3 toggles edit mode. On touch: the DEV button, or WORLD EDITOR on the title screen.
 import * as THREE from 'three';
 import * as TER from './terrain.js';
-import { NODES, EDGES, districtAt } from './world.js';
+import { NODES, EDGES, districtAt, signs as SIGNS, restyleSign } from './world.js';
 import * as RD from './roads.js';
 import * as GR from './ground.js';
-import { MORE_PROPS, buildMore } from './editprops.js';
+import { MORE_PROPS, buildMore, buildSurface, DECALS } from './editprops.js';
 import { makeGen } from './editorgen.js';
 
 const STYLE = `
@@ -77,7 +77,7 @@ const PROPS = {
 for (const [k, c] of Object.entries({ pine: 'Nature', oak: 'Nature', dead: 'Nature', bush: 'Nature', rock: 'Nature', boulder: 'Nature', lamp: 'Street', bench: 'Street', barrel: 'Back lot', hay: 'Back lot', crate: 'Back lot', fence: 'Fences', wall: 'Fences' })) PROPS[k].cat = c;
 PROPS.lamp.light = { y: 5.4, off: 1, c: 0xffd8a8, i: 1, g: 3.2, hc: 0xffc890 };
 Object.assign(PROPS, MORE_PROPS);
-const CATS = ['Street', 'Signs', 'Back lot', 'Fences', 'Nature'];
+const CATS = ['Street', 'Signs', 'Surfaces', 'Back lot', 'Fences', 'Nature'];
 const SHAPES = { box: 'Box', cyl: 'Cylinder', cone: 'Cone', sphere: 'Sphere', roof: 'Roof', slab: 'Slab' };
 const MATS = ['plain', 'brick', 'siding', 'wood', 'metal', 'shingle', 'fence', 'window', 'door', 'garage', 'leaves', 'bark', 'dirt', 'sidewalk', 'asphalt', 'grass', 'lamp'];
 const TABS = [['view', 'View'], ['terrain', 'Terrain'], ['ground', 'Ground'], ['roads', 'Roads'], ['objects', 'Objects'], ['lights', 'Lights'], ['colliders', 'Colliders'], ['build', 'Build'], ['gen', 'Generate'], ['save', 'Save']];
@@ -112,7 +112,7 @@ export function makeDev(o) {
   try { Object.assign(view, JSON.parse(localStorage.getItem('mg-dev-view') || '{}')); } catch (e) { /* storage blocked */ }
   const S = {
     open: false, editing: false, tab: 'view', tool: 'none', sel: null, hoverPt: null,
-    brush: { r: 8, s: 0.5 }, prop: 'pine', snap: 0, snapRoad: false, roadGap: 0.8, colShape: 'box', fromTitle: false, min: false,
+    brush: { r: 8, s: 0.5 }, prop: 'pine', boxMode: false, snap: 0, snapRoad: false, roadGap: 0.8, colShape: 'box', fromTitle: false, min: false,
     bp: null, part: -1, lpre: 'bulb', layer: 'dirt', roadType: 'paved', roadW: 10, roadLast: -1, roadMode: 'straight', roadSnap: true, roadTan: null, curveCtl: null, roadQ: null, vtx: -1, drawPts: null,
   };
   const cam = { x: P.x, z: P.z, yaw: Math.PI * 0.75, pitch: 0.75, dist: 45 };
@@ -156,6 +156,7 @@ export function makeDev(o) {
   function buildProp(type, pp = {}) {
     const g = new THREE.Group();
     if (type.startsWith('sp:')) { if (!gen || !gen.sprite(type.slice(3), g)) part(g, new THREE.BoxGeometry(0.5, 0.5, 0.5).translate(0, 0.25, 0), 'plain', 0xff00ff, 0, 0, 0); g.userData.lift = true; return g; }
+    if (MORE_PROPS[type] && MORE_PROPS[type].surf) { buildSurface(type, g, pp, { clean, gen }); g.userData.lift = true; return g; }
     if (MORE_PROPS[type]) { buildMore(type, g, part, pp); g.userData.lift = true; return g; }
     if (type.startsWith('bp:')) {
       const bp = bps[type.slice(3)];
@@ -322,6 +323,40 @@ export function makeDev(o) {
   const r2 = (v) => Math.round(v * 100) / 100, r4 = (v) => Math.round(v * 10000) / 10000;
   const roundQ = (q) => { const o2 = {}; for (const k in q) { if (k === 'pts') { o2.pf = q.pts.flatMap((p) => [r2(p[0]), r2(p[1])]); continue; } o2[k] = typeof q[k] === 'number' ? (k === 'rot' || k === 'ry' ? r4(q[k]) : r2(q[k])) : q[k]; } return o2; };
   const unpackQ = (v) => { const q = { ...v }; if (Array.isArray(q.pf)) { q.pts = []; for (let i = 0; i + 1 < q.pf.length; i += 2) q.pts.push([+q.pf[i], +q.pf[i + 1]]); delete q.pf; } return q; };
+  // ---------- the map's own signs (world.js F.sign boards): pick, retext, recolour, move, turn, resize, remove ----------
+  let signInit = false;
+  function initSigns() {
+    if (signInit) return; signInit = true;
+    for (const sg of SIGNS) { const m = sg.mesh; sg.base = { x: m.position.x, y: m.position.y, z: m.position.z, r: m.rotation.y }; sg.key = `${Math.round(m.position.x)},${Math.round(m.position.z)}:${sg.text}`; sg.ov = null; sg.style = sg.text + sg.bg + sg.fg; }
+  }
+  function syncSign(sg) {
+    initSigns();
+    const b = sg.base, o = sg.ov || {}, m = sg.mesh;
+    m.position.set(b.x + (o.dx || 0), b.y + (o.dy || 0), b.z + (o.dz || 0)); m.rotation.y = b.r + (o.r || 0); m.scale.setScalar(o.s || 1); m.visible = !o.hide;
+    const t = o.t ?? sg.text, bg = o.bg || sg.bg, fg = o.fg || sg.fg;
+    if (t + bg + fg !== sg.style) { sg.style = t + bg + fg; restyleSign(sg, t, bg, fg); }
+  }
+  const signOv = (sg) => { initSigns(); return (sg.ov ||= {}); };
+  function signsDoc() {
+    initSigns(); const d = {};
+    for (const sg of SIGNS) if (sg.ov && Object.keys(sg.ov).length) { const o = {}; for (const [k, v] of Object.entries(sg.ov)) o[k] = typeof v === 'number' ? (k === 'r' ? r4(v) : r2(v)) : v; d[sg.key] = o; }
+    return Object.keys(d).length ? d : null;
+  }
+  function applySigns(d) { initSigns(); for (const sg of SIGNS) { sg.ov = d && d[sg.key] ? { ...d[sg.key] } : null; syncSign(sg); } }
+  function signPick(sx, sy) {
+    initSigns(); const r = canvas.getBoundingClientRect(); let best = null, bd = 1e9;
+    for (const sg of SIGNS) {
+      const m = sg.mesh; if (Math.hypot(m.position.x - cam.x, m.position.z - cam.z) > 140) continue;
+      _v.copy(m.position).project(camera); if (_v.z > 1) continue;
+      const px = r.left + (_v.x * 0.5 + 0.5) * r.width, py = r.top + (-_v.y * 0.5 + 0.5) * r.height;
+      _v2.set(m.position.x + Math.cos(m.rotation.y) * sg.w / 2 * m.scale.x, m.position.y, m.position.z - Math.sin(m.rotation.y) * sg.w / 2 * m.scale.x).project(camera);
+      const half = Math.max(16, Math.hypot(r.left + (_v2.x * 0.5 + 0.5) * r.width - px, r.top + (-_v2.y * 0.5 + 0.5) * r.height - py));
+      const dd = Math.hypot(px - sx, py - sy); if (dd < half && dd < bd) { bd = dd; best = sg; }
+    }
+    return best ? { kind: 'sign', sg: best } : null;
+  }
+  const SURF_F = ['k', 'w', 'd', 'y', 'bg', 'fg', 'wall'];
+  const surfOf = (p) => { const o = {}; for (const f of SURF_F) if (p[f] !== undefined && p[f] !== null && p[f] !== '') o[f] = typeof p[f] === 'number' ? r2(p[f]) : p[f]; return o; };
   function serializeEdits() {
     const groups = {}, cols = {};
     for (let g = 1; g < TER.groups.length; g++) { const Q = TER.groups[g]; if (Q.dx || Q.dz || Q.r || Q.hide || (Q.s || 1) !== 1) groups[Q.id] = { dx: r2(Q.dx), dz: r2(Q.dz), r: r4(Q.r), s: r4(Q.s || 1), hide: Q.hide ? 1 : 0 }; }
@@ -331,7 +366,8 @@ export function makeDev(o) {
     return {
       v: 2, groups, cols, bps: B, ...(roads ? { roads } : {}), ...(lts ? { lights: lts } : {}),
       added: TER.extraCols.filter((a) => !a.prop).map((a) => ({ id: a.id, ...roundQ(a.q) })),
-      props: props.map((p) => ({ id: p.id, type: p.type, x: r2(p.x), z: r2(p.z), r: r4(p.r), s: r2(p.s || 1), ...(p.t ? { t: p.t } : {}) })),
+      props: props.map((p) => ({ id: p.id, type: p.type, x: r2(p.x), z: r2(p.z), r: r4(p.r), s: r2(p.s || 1), ...(p.t ? { t: p.t } : {}), ...surfOf(p) })),
+      ...(signsDoc() ? { signs: signsDoc() } : {}),
       ...(gen && gen.doc() ? { gen: gen.doc() } : {}),
     };
   }
@@ -395,6 +431,7 @@ export function makeDev(o) {
     for (const p of e.props || []) if (PROPS[p.type] || (p.type.startsWith('bp:') && bps[p.type.slice(3)]) || (p.type.startsWith('sp:') && gen && gen.spriteName(p.type.slice(3)))) placeProp({ ...p });
     TER.applyGroups();
     applyLights(e.lights);
+    applySigns(e.signs);
     S.sel = null; if (S.bp && !bps[S.bp]) { S.bp = null; S.part = -1; }
     reattachBpInst();
     dirtyOverlay(); renderPanel();
@@ -574,13 +611,22 @@ export function makeDev(o) {
     for (const L of lights) { const y = TER.heightAt(L.x, L.z), yy = y + L.y; pushSeg(P2, C2, [L.x - 0.4, yy, L.z], [L.x + 0.4, yy, L.z], L.c); pushSeg(P2, C2, [L.x, yy, L.z - 0.4], [L.x, yy, L.z + 0.4], L.c); pushSeg(P2, C2, [L.x, y, L.z], [L.x, yy, L.z], 0x666666); }
     setLines(lightL, P2, C2);
   }
+  function selShape(s, P2, C2) {
+    if (s.kind === 'group') for (const i of TER.groups[s.g].cols) { const m = TER.colModel[i]; if (!m.del) shapeLines(TER.liveCanon(m), P2, C2, 0x9fe0ff, 8); }
+    else if (s.kind === 'col') shapeLines(TER.liveCanon(s.m), P2, C2, 0x9fe0ff, 8);
+    else if (s.kind === 'added') shapeLines(s.a.q, P2, C2, 0x9fe0ff, 8);
+    else if (s.kind === 'prop') shapeLines(propShape(s.p), P2, C2, 0x9fe0ff, 8);
+    else if (s.kind === 'sign') { const m = s.sg.mesh, w = s.sg.w / 2, h = s.sg.h / 2; m.updateMatrixWorld(); const C = [[-w, -h], [w, -h], [w, h], [-w, h]].map(([x, y]) => m.localToWorld(new THREE.Vector3(x, y, 0.02)).toArray()); for (let i = 0; i < 4; i++) pushSeg(P2, C2, C[i], C[(i + 1) % 4], 0x9fe0ff); }
+    else if (s.kind === 'light') { const y = TER.heightAt(s.L.x, s.L.z); pushSeg(P2, C2, [s.L.x, y, s.L.z], [s.L.x, y + s.L.y, s.L.z], 0x9fe0ff); }
+  }
   function rebuildSel() {
     const P2 = [], C2 = [], s = S.sel;
     if (S.tab === 'build' && S.bp && bpInst && S.part >= 0) {
       const pt = bps[S.bp] && bps[S.bp].parts[S.part];
       if (pt) { const q = partWorld(pt); shapeLines(q, P2, C2, 0xffffff, 99, q.y0); }
     } else if (s) {
-      if (s.kind === 'group') for (const i of TER.groups[s.g].cols) { const m = TER.colModel[i]; if (!m.del) shapeLines(TER.liveCanon(m), P2, C2, 0xffffff, 8); }
+      if (s.kind === 'multi' || s.kind === 'sign') for (const it of s.kind === 'multi' ? s.items : [s]) selShape(it, P2, C2);
+      else if (s.kind === 'group') for (const i of TER.groups[s.g].cols) { const m = TER.colModel[i]; if (!m.del) shapeLines(TER.liveCanon(m), P2, C2, 0xffffff, 8); }
       else if (s.kind === 'col') shapeLines(TER.liveCanon(s.m), P2, C2, 0xffffff, 8);
       else if (s.kind === 'added') shapeLines(s.a.q, P2, C2, 0xffffff, 8);
       else if (s.kind === 'prop') shapeLines(propShape(s.p), P2, C2, 0xffffff, 8);
@@ -621,7 +667,7 @@ export function makeDev(o) {
   // labels (HTML), placed after render
   const labelBox = document.createElement('div'); labelBox.id = 'devlabels'; document.body.appendChild(labelBox);
   const labelPool = [];
-  const _v = new THREE.Vector3();
+  const _v = new THREE.Vector3(), _v2 = new THREE.Vector3();
   function placeLabels() {
     const want = [];
     if (S.open && view.labels) {
@@ -671,7 +717,7 @@ export function makeDev(o) {
     return Math.hypot(Math.max(0, Math.abs(lx) - q.w / 2), Math.max(0, Math.abs(lz) - q.d / 2));
   }
   const qArea = (q) => { if (q.kind === 'circle') return 3.14 * q.r * q.r; if (q.kind === 'poly') { const e = TER.polyEngine(q); return (e.x1 - e.x0) * (e.z1 - e.z0); } return q.w * q.d; };
-  const propShape = (p) => (p.col && TER.extraCols.includes(p.col) ? p.col.q : { kind: 'circle', cx: p.x, cz: p.z, r: 0.8 * (p.s || 1), h: 1.5 * (p.s || 1) });
+  const propShape = (p) => (p.col && TER.extraCols.includes(p.col) ? p.col.q : PROPS[p.type] && PROPS[p.type].surf && p.type !== 'wallsign' ? { kind: 'box', cx: p.x, cz: p.z, w: (+p.w || PROPS[p.type].surf.w) * (p.s || 1), d: (+p.d || PROPS[p.type].surf.d) * (p.s || 1), rot: p.r, h: 0.2 } : { kind: 'circle', cx: p.x, cz: p.z, r: 0.8 * (p.s || 1), h: 1.5 * (p.s || 1) });
   function pick(pt, mode) {
     let best = null, bd = 0.9, ba = 1e9;
     const consider = (q, sel) => { const d = distTo(q, pt.x, pt.z), a = qArea(q); if (d < bd - 1e-4 || (d <= bd + 1e-4 && d === 0 && a < ba)) { best = sel; bd = d; ba = a; } };
@@ -683,6 +729,8 @@ export function makeDev(o) {
   }
   function selAnchor() {
     const s = S.sel; if (!s) return null;
+    if (s.kind === 'sign') return { x: s.sg.mesh.position.x, z: s.sg.mesh.position.z };
+    if (s.kind === 'multi') { let x = 0, z = 0; for (const it of s.items) { S.sel = it; const a = selAnchor(); x += a.x; z += a.z; } S.sel = s; return { x: x / s.items.length, z: z / s.items.length }; }
     if (s.kind === 'node') return { x: NODES[s.i].x, z: NODES[s.i].z };
     if (s.kind === 'light') return { x: s.L.x, z: s.L.z };
     if (s.kind === 'edge') { const e = EDGES[s.k]; if (!e) return null; return { x: (NODES[e.a].x + NODES[e.b].x) / 2, z: (NODES[e.a].z + NODES[e.b].z) / 2 }; }
@@ -694,6 +742,8 @@ export function makeDev(o) {
   }
   function selName() {
     const s = S.sel; if (!s) return '';
+    if (s.kind === 'multi') return `${s.items.length} things selected`;
+    if (s.kind === 'sign') return `sign "${(s.sg.ov && s.sg.ov.t) ?? s.sg.text}"${s.sg.ov && s.sg.ov.hide ? ' (removed)' : ''}`;
     if (s.kind === 'node') return 'road point';
     if (s.kind === 'light') return addedLights.some((a) => a.L === s.L) ? 'your light' : 'light';
     if (s.kind === 'edge') { const e = EDGES[s.k]; return e ? (RD.etype(e) === 'hwy' ? 'highway' : RD.etype(e) + ' road') : ''; }
@@ -706,7 +756,9 @@ export function makeDev(o) {
   // ---------------- selection edits ----------------
   function moveSel(dx, dz) {
     const s = S.sel; if (!s) return;
-    if (s.kind === 'group') { const Q = TER.groups[s.g]; Q.dx += dx; Q.dz += dz; TER.applyGroups(); }
+    if (s.kind === 'multi') { for (const it of s.items) { S.sel = it; if (it.kind === 'light') { detachLight(it.L); it.L.x += dx; it.L.z += dz; syncLight(it.L); lightsChanged(); } else moveSel(dx, dz); } S.sel = s; dirtyOverlay(); return; }
+    if (s.kind === 'sign') { const o = signOv(s.sg); o.dx = (o.dx || 0) + dx; o.dz = (o.dz || 0) + dz; syncSign(s.sg); }
+    else if (s.kind === 'group') { const Q = TER.groups[s.g]; Q.dx += dx; Q.dz += dz; TER.applyGroups(); }
     else if (s.kind === 'col') { const q = TER.liveCanon(s.m); q.cx += dx; q.cz += dz; s.m.ov = TER.unxformCanon(q, TER.groups[s.m.grp]); TER.applyColliders(); }
     else if (s.kind === 'added') { s.a.q.cx += dx; s.a.q.cz += dz; TER.applyColliders(); }
     else if (s.kind === 'prop') { s.p.x += dx; s.p.z += dz; syncProp(s.p); TER.applyColliders(); }
@@ -714,7 +766,17 @@ export function makeDev(o) {
   }
   function rotSel(da) {
     const s = S.sel; if (!s) return;
-    if (s.kind === 'group') { TER.groups[s.g].r += da; TER.applyGroups(); }
+    if (s.kind === 'multi') {   // the whole group turns around its middle, each thing turns with it
+      const c = selAnchor(), co = Math.cos(da), si = Math.sin(da);
+      for (const it of s.items) {
+        S.sel = it; const a = selAnchor(), ox = a.x - c.x, oz = a.z - c.z, nx = ox * co + oz * si, nz = -ox * si + oz * co;
+        if (it.kind === 'light') { detachLight(it.L); it.L.x = c.x + nx; it.L.z = c.z + nz; syncLight(it.L); lightsChanged(); }
+        else { moveSel(c.x + nx - a.x, c.z + nz - a.z); rotSel(da); }
+      }
+      S.sel = s; dirtyOverlay(); return;
+    }
+    if (s.kind === 'sign') { const o = signOv(s.sg); o.r = (o.r || 0) + da; syncSign(s.sg); }
+    else if (s.kind === 'group') { TER.groups[s.g].r += da; TER.applyGroups(); }
     else if (s.kind === 'col') { const q = TER.liveCanon(s.m); if (q.kind !== 'circle') q.rot = (q.rot || 0) + da; s.m.ov = TER.unxformCanon(q, TER.groups[s.m.grp]); TER.applyColliders(); }
     else if (s.kind === 'added') { if (s.a.q.kind !== 'circle') s.a.q.rot = (s.a.q.rot || 0) + da; TER.applyColliders(); }
     else if (s.kind === 'prop') { s.p.r += da; syncProp(s.p); TER.applyColliders(); }
@@ -724,7 +786,19 @@ export function makeDev(o) {
     if (S.tab === 'build' && S.bp && S.part >= 0) { delPart(); return; }
     const s = S.sel; if (!s) return;
     pushUndo();
+    if (s.kind === 'multi') {
+      for (const it of s.items) {
+        if (it.kind === 'light') removeLight(it.L);
+        else if (it.kind === 'group') TER.groups[it.g].hide = true;
+        else if (it.kind === 'sign') { signOv(it.sg).hide = 1; syncSign(it.sg); }
+        else if (it.kind === 'col') it.m.del = true;
+        else if (it.kind === 'added') { const i = TER.extraCols.indexOf(it.a); if (i >= 0) TER.extraCols.splice(i, 1); }
+        else if (it.kind === 'prop' && props.includes(it.p)) removeProp(it.p);
+      }
+      TER.applyGroups(); TER.applyColliders(); S.sel = null; markDirty('e'); dirtyOverlay(); renderPanel(); return;
+    }
     if (s.kind === 'light') { removeLight(s.L); S.sel = null; markDirty('e'); dirtyOverlay(); renderPanel(); return; }
+    if (s.kind === 'sign') { const o = signOv(s.sg); if (o.hide) delete o.hide; else o.hide = 1; syncSign(s.sg); markDirty('e'); dirtyOverlay(); renderPanel(); return; }
     if (s.kind === 'group') { TER.groups[s.g].hide = !TER.groups[s.g].hide; TER.applyGroups(); }
     else if (s.kind === 'col') { s.m.del = true; TER.applyColliders(); S.sel = null; }
     else if (s.kind === 'added') { TER.extraCols.splice(TER.extraCols.indexOf(s.a), 1); TER.applyColliders(); S.sel = null; }
@@ -733,20 +807,35 @@ export function makeDev(o) {
   }
   // ---------------- copy / paste / duplicate, snapping, nudging (2026-12-19) ----------------
   let clip = null;   // { type, r, s, t }
+  const selProps = () => { const s = S.sel; return !s ? [] : s.kind === 'prop' ? [s.p] : s.kind === 'multi' ? s.items.filter((i) => i.kind === 'prop').map((i) => i.p) : []; };
   function copySel() {
-    const s = S.sel; if (!s || s.kind !== 'prop') return false;
-    clip = { type: s.p.type, r: s.p.r, s: s.p.s || 1, ...(s.p.t ? { t: s.p.t } : {}) };
-    toast && toast('Copied ' + propLabel(clip.type)); renderPanel(); return true;
+    const ps = selProps(); if (!ps.length) return false;
+    const cx = ps.reduce((a, p) => a + p.x, 0) / ps.length, cz = ps.reduce((a, p) => a + p.z, 0) / ps.length;
+    clip = { type: ps[0].type, items: ps.map((p) => ({ type: p.type, r: p.r, s: p.s || 1, ox: p.x - cx, oz: p.z - cz, ...(p.t ? { t: p.t } : {}) })) };
+    toast && toast(ps.length > 1 ? `Copied ${ps.length} things` : 'Copied ' + propLabel(clip.type)); renderPanel(); return true;
+  }
+  function addGroupAt(items, x, z) {
+    pushUndo(); const made = [];
+    for (const it of items) { const p = placeProp({ id: nid(), type: it.type, x: x + it.ox, z: z + it.oz, r: it.r, s: it.s || 1, ...(it.t ? { t: it.t } : {}) }); made.push(p); }
+    if (made.length === 1) snapProp(made[0], made[0].x, made[0].z);
+    else if (S.snap) { const dx = Math.round(x / S.snap) * S.snap - x, dz = Math.round(z / S.snap) * S.snap - z; for (const p of made) { p.x += dx; p.z += dz; syncProp(p); } }
+    TER.applyColliders(); S.sel = made.length === 1 ? { kind: 'prop', p: made[0] } : { kind: 'multi', items: made.map((p) => ({ kind: 'prop', p })) };
+    markDirty('e'); dirtyOverlay(); renderPanel();
   }
   function addPropAt(src, x, z) {
     pushUndo();
     const p = placeProp({ id: nid(), type: src.type, x, z, r: src.r, s: src.s || 1, ...(src.t ? { t: src.t } : {}) });
     snapProp(p, x, z); TER.applyColliders(); S.sel = { kind: 'prop', p }; markDirty('e'); dirtyOverlay(); renderPanel(); return p;
   }
-  function pasteAt(pt) { if (!clip) { toast && toast('Nothing copied yet'); return; } if (S.tab !== 'objects') setTab('objects'); S.tool = 'select'; addPropAt(clip, pt.x, pt.z); }
+  function pasteAt(pt) { if (!clip) { toast && toast('Nothing copied yet'); return; } if (S.tab !== 'objects') setTab('objects'); S.tool = 'select'; addGroupAt(clip.items, pt.x, pt.z); }
   function duplicateSel() {
-    const s = S.sel; if (!s || s.kind !== 'prop') { toast && toast('Pick a prop or build to duplicate'); return; }
-    const p = s.p, step = Math.max(S.snap || 0, 1.5 * (p.s || 1));   // one step to the prop's right, so a row grows by repeating Ctrl+D
+    const ps = selProps(); if (!ps.length) { toast && toast('Pick a prop or build to duplicate'); return; }
+    if (ps.length > 1) {   // a group: the copy goes beside it, to the camera's right
+      const xs = ps.map((p) => p.x), zs = ps.map((p) => p.z), cx = xs.reduce((a, b) => a + b) / ps.length, cz = zs.reduce((a, b) => a + b) / ps.length;
+      const fx = Math.sin(cam.yaw), fz = Math.cos(cam.yaw), rx = fz, rz = -fx, span = Math.max(...ps.map((p) => (p.x - cx) * rx + (p.z - cz) * rz)) - Math.min(...ps.map((p) => (p.x - cx) * rx + (p.z - cz) * rz)) + 2;
+      addGroupAt(ps.map((p) => ({ type: p.type, r: p.r, s: p.s || 1, ox: p.x - cx, oz: p.z - cz, ...(p.t ? { t: p.t } : {}) })), cx + rx * span, cz + rz * span); return;
+    }
+    const p = ps[0], step = Math.max(S.snap || 0, 1.5 * (p.s || 1));   // one step to the prop's right, so a row grows by repeating Ctrl+D
     addPropAt(p, p.x + Math.cos(p.r) * step, p.z - Math.sin(p.r) * step);
   }
   const SNAPS = [0, 0.5, 1, 2];
@@ -767,7 +856,7 @@ export function makeDev(o) {
     } else if (S.snap) { nx = Math.round(x / S.snap) * S.snap; nz = Math.round(z / S.snap) * S.snap; }
     p.x = nx; p.z = nz; syncProp(p);
   }
-  const nudgeable = () => !!S.sel && ['prop', 'group', 'col', 'added', 'light'].includes(S.sel.kind) && ['objects', 'colliders', 'lights'].includes(S.tab);
+  const nudgeable = () => !!S.sel && ['prop', 'group', 'col', 'added', 'light', 'multi', 'sign'].includes(S.sel.kind) && ['objects', 'colliders', 'lights'].includes(S.tab);
   let nudgeT = 0;
   function nudge(k, big) {
     const st = big ? 1 : S.snap || 0.1, fx = Math.sin(cam.yaw), fz = Math.cos(cam.yaw);   // relative to the camera: up = away
@@ -940,7 +1029,8 @@ export function makeDev(o) {
   function resetSel() {
     const s = S.sel; if (!s) return;
     pushUndo();
-    if (s.kind === 'group') { Object.assign(TER.groups[s.g], { dx: 0, dz: 0, r: 0, s: 1, hide: false }); for (const i of TER.groups[s.g].cols) { TER.colModel[i].ov = null; TER.colModel[i].del = false; } TER.applyGroups(); }
+    if (s.kind === 'sign') { s.sg.ov = null; syncSign(s.sg); }
+    else if (s.kind === 'group') { Object.assign(TER.groups[s.g], { dx: 0, dz: 0, r: 0, s: 1, hide: false }); for (const i of TER.groups[s.g].cols) { TER.colModel[i].ov = null; TER.colModel[i].del = false; } TER.applyGroups(); }
     else if (s.kind === 'col') { s.m.ov = null; TER.applyColliders(); }
     markDirty('e'); dirtyOverlay(); renderPanel();
   }
@@ -1203,6 +1293,9 @@ export function makeDev(o) {
     if (S.tab === 'roads' && S.tool === 'draw') { if (pt0) roadClick(pt0, e.clientX, e.clientY); drag = { mode: 'none' }; return; }
     if (S.tab === 'roads' && S.tool === 'bulldoze') { if (pt0) bulldoze(pt0, e.clientX, e.clientY); drag = { mode: 'none' }; return; }
     if (S.tab === 'roads' && S.tool === 'upgrade') { if (pt0) upgradeRoad(pt0); drag = { mode: 'none' }; return; }
+    if (['objects', 'colliders', 'lights'].includes(S.tab) && S.tool === 'select' && (e.shiftKey || S.boxMode)) {
+      drag = { mode: 'box', x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, add: e.shiftKey }; return;
+    }
     // handles first
     const h = hitHandle(e.clientX, e.clientY);
     if (h && h.node !== undefined && !(S.sel && S.sel.kind === 'node' && S.sel.i === h.node)) { S.sel = { kind: 'node', i: h.node }; renderPanel(); dirtyOverlay(); }
@@ -1232,7 +1325,7 @@ export function makeDev(o) {
     if (S.tab === 'ground' && S.tool === 'paint' && pt) { pushUndo(); stroke = { pt, paint: true }; return; }
     if (S.tab === 'ground' && S.tool === 'wdraw' && pt) { (S.drawPts ||= []).push([pt.x, pt.z]); renderPanel(); drag = { mode: 'none' }; return; }
     if (((S.tab === 'objects' || S.tab === 'colliders') && S.tool === 'select' || S.tab === 'ground' && S.tool === 'water') && pt) {
-      const hit = pick(pt, S.tab === 'objects' ? 'obj' : S.tab === 'ground' ? 'water' : 'col');
+      const hit = (S.tab === 'objects' && signPick(e.clientX, e.clientY)) || pick(pt, S.tab === 'objects' ? 'obj' : S.tab === 'ground' ? 'water' : 'col');
       if (!(hit && S.sel && sameSel(hit, S.sel))) { S.sel = hit; S.vtx = -1; renderPanel(); dirtyOverlay(); }
       if (hit) { pushUndo(); drag = { mode: 'move', last: pt, moved: false, undo: true }; return; }
       drag = { mode: 'pan', x: e.clientX, y: e.clientY }; return;
@@ -1281,6 +1374,7 @@ export function makeDev(o) {
     if (stroke && pt) stroke.pt = pt;
     if (!drag) return;
     if (drag.mode === 'orbit') { cam.yaw -= (e.clientX - drag.x) * 0.006; cam.pitch = Math.max(0.12, Math.min(1.5, cam.pitch + (e.clientY - drag.y) * 0.005)); drag.x = e.clientX; drag.y = e.clientY; }
+    else if (drag.mode === 'box') { drag.x = e.clientX; drag.y = e.clientY; showMarquee(drag); }
     else if (drag.mode === 'pan') { panScreen(e.clientX - drag.x, e.clientY - drag.y); drag.x = e.clientX; drag.y = e.clientY; }
     else if (drag.mode === 'handle') { if (pt || drag.h.lift) { drag.h.drag({ pt: pt || S.hoverPt, dy: drag.y - e.clientY, k: drag.k }); drag.moved = true; } }
     else if (drag.mode === 'edge' && pt && S.sel && S.sel.kind === 'edge' && EDGES[S.sel.k]) {
@@ -1302,6 +1396,7 @@ export function makeDev(o) {
     if (!ptrs.has(e.pointerId)) return;
     ptrs.delete(e.pointerId);
     if (ptrs.size < 2) gesture = null;
+    if (drag && drag.mode === 'box') { finishBox(drag); marq.style.display = 'none'; }
     if (drag && ['move', 'handle', 'part', 'edge'].includes(drag.mode)) { if (drag.moved) { markDirty('e'); if (S.tab === 'roads') RD.changed(); } else if (drag.undo) undo.pop(); renderPanel(); }
     if (ptrs.size === 0) { drag = null; stroke = null; dragHandle = null; }
   };
@@ -1324,7 +1419,47 @@ export function makeDev(o) {
     cam.x += (-fz * dx - fx * dy) * k; cam.z += (fx * dx - fz * dy) * k;
     const lim = -TER.TX0; cam.x = Math.max(-lim, Math.min(lim, cam.x)); cam.z = Math.max(-lim, Math.min(lim, cam.z));
   }
-  const sameSel = (a, b) => a.kind === b.kind && (a.g ?? a.m ?? a.a ?? a.p) === (b.g ?? b.m ?? b.a ?? b.p);
+  // ---------- box select (diet, 2026-12-19: "drag and select multiple things at once") ----------
+  // Shift+drag (or the Box select button, for touch) draws a box; everything whose middle is inside it is picked: props,
+  // buildings and trees (Objects), colliders (Colliders), lights (Lights). Shift adds to what is picked already;
+  // Shift+click picks or drops one thing. Then drag any of them, arrows, Q/E, Copy, Duplicate or Delete act on all.
+  const marq = document.createElement('div');
+  marq.style.cssText = 'position:fixed;z-index:39;border:1px dashed #9fe0ff;background:rgba(120,200,255,.12);pointer-events:none;display:none';
+  document.body.appendChild(marq);
+  function showMarquee(d) { marq.style.display = 'block'; marq.style.left = Math.min(d.x0, d.x) + 'px'; marq.style.top = Math.min(d.y0, d.y) + 'px'; marq.style.width = Math.abs(d.x - d.x0) + 'px'; marq.style.height = Math.abs(d.y - d.y0) + 'px'; }
+  function boxCandidates() {
+    const out = [];
+    if (S.tab === 'objects') {
+      for (const p of props) out.push([{ kind: 'prop', p }, p.x, p.z]);
+      initSigns(); for (const sg of SIGNS) out.push([{ kind: 'sign', sg }, sg.mesh.position.x, sg.mesh.position.z]);
+      for (let g = 1; g < TER.groups.length; g++) { const Q = TER.groups[g]; if (!Q.hide) out.push([{ kind: 'group', g }, Q.anchor.x + Q.dx, Q.anchor.z + Q.dz]); }
+    } else if (S.tab === 'colliders') {
+      for (const a of TER.extraCols) if (!a.prop) out.push([{ kind: 'added', a }, a.q.cx, a.q.cz]);
+      for (const m of TER.colModel) if (!m.del) { const q = TER.liveCanon(m); out.push([{ kind: 'col', m }, q.cx, q.cz]); }
+    } else if (S.tab === 'lights') {
+      const propL = new Set(props.map((p) => p.light).filter(Boolean));
+      for (const L of lights) if (!propL.has(L)) out.push([{ kind: 'light', L }, L.x, L.z]);
+    }
+    return out;
+  }
+  const selItems = () => (!S.sel ? [] : S.sel.kind === 'multi' ? S.sel.items.slice() : [S.sel]);
+  const setItems = (items) => { S.sel = !items.length ? null : items.length === 1 ? items[0] : { kind: 'multi', items }; S.vtx = -1; };
+  function finishBox(d) {
+    let items = d.add ? selItems() : [];
+    if (Math.abs(d.x - d.x0) + Math.abs(d.y - d.y0) < 6) {   // a click: pick or drop the thing under it
+      const pt = groundPoint(d.x0, d.y0), hit = pt && (S.tab === 'lights' ? (() => { let b = null, bd = 3; for (const [it, x, z] of boxCandidates()) { const dd = Math.hypot(x - pt.x, z - pt.z); if (dd < bd) { bd = dd; b = it; } } return b; })() : (S.tab === 'objects' && signPick(d.x0, d.y0)) || pick(pt, S.tab === 'objects' ? 'obj' : 'col'));
+      if (hit) { const i = items.findIndex((it) => sameSel(hit, it)); if (i >= 0) items.splice(i, 1); else items.push(hit); }
+    } else {
+      const r = canvas.getBoundingClientRect(), x0 = Math.min(d.x0, d.x), x1 = Math.max(d.x0, d.x), y0 = Math.min(d.y0, d.y), y1 = Math.max(d.y0, d.y);
+      for (const [it, x, z] of boxCandidates()) {
+        _v.set(x, TER.heightAt(x, z) + 0.5, z).project(camera); if (_v.z > 1) continue;
+        const sx = r.left + (_v.x * 0.5 + 0.5) * r.width, sy = r.top + (-_v.y * 0.5 + 0.5) * r.height;
+        if (sx >= x0 && sx <= x1 && sy >= y0 && sy <= y1 && !items.some((o) => sameSel(it, o))) items.push(it);
+      }
+    }
+    setItems(items); renderPanel(); dirtyOverlay();
+  }
+  const sameSel = (a, b) => b.kind === 'multi' ? b.items.some((i) => sameSel(a, i)) : a.kind === 'light' || b.kind === 'light' ? a.L === b.L : a.kind === b.kind && (a.g ?? a.m ?? a.a ?? a.p ?? a.sg) === (b.g ?? b.m ?? b.a ?? b.p ?? b.sg);
 
   // keys
   const held = new Set();
@@ -1426,7 +1561,7 @@ export function makeDev(o) {
     ground: 'Paint: hold and drag on the ground. Water: tap a lake or pond to reshape it, or Draw water. [ ] brush size.',
     lights: 'Drag a light to move it, the green handle sets its height. Place: tap the ground to add a light. Del deletes.',
     roads: 'Drag the pink points to bend roads. Tap a road to pick it (drag moves it, red handle sets the width). Draw road: tap to lay road, tap the last point again to stop. Del deletes.',
-    objects: 'Click to select, drag to move. Handles: red/blue scale, yellow ball turns. Q/E turn, Del removes.',
+    objects: 'Click to select, drag to move. Shift+drag a box to pick many. Handles: red/blue scale, yellow ball turns. Q/E turn, Del removes.',
     colliders: 'Click a collider, drag to move. Handles: red/blue width/depth, green height, yellow ball turns, teal dots are corners of drawn shapes. Add > Draw shape to draw your own.',
     build: 'Click a part to pick it, drag it to move. Handles: red/blue/green size, yellow turn, pink up/down.',
     save: 'Edits save to Claude by themselves a moment after you stop.',
@@ -1445,8 +1580,25 @@ export function makeDev(o) {
     if (q) h += `<div class="grid2" style="margin-top:4px">${num('cx', 'x', q.cx)}${num('cz', 'z', q.cz)}${q.kind === 'circle' ? num('r', 'radius', q.r) : q.kind === 'poly' ? '' : num('w', 'width', q.w) + num('d', 'depth', q.d)}${num('h', 'height', q.h)}${q.kind !== 'circle' ? num('rot', 'turn°', (q.rot || 0) * 180 / Math.PI, 1) : ''}</div>`;
     if (q && q.kind === 'poly') h += `<div class="muted">${q.pts.length} corners. Drag a corner to move it, drag a small dot between corners to add one.</div><div class="row"><button data-a="delvtx" ${S.vtx >= 0 && S.vtx < q.pts.length && q.pts.length > 3 ? '' : 'disabled'}>Remove ${S.vtx >= 0 && S.vtx < q.pts.length ? 'corner ' + (S.vtx + 1) : 'corner (pick one)'}</button></div>`;
     if (sel.kind === 'prop') h += `<div class="grid2" style="margin-top:4px">${num('s', 'size×', sel.p.s || 1, 0.05)}${num('pr', 'turn°', sel.p.r * 180 / Math.PI, 1)}</div>${PROPS[sel.p.type] && PROPS[sel.p.type].text ? `<label>Sign text <input type="text" maxlength="24" data-ptext value="${esc(sel.p.t || '')}"></label>` : ''}<div class="row"><button data-a="copy">Copy</button><button data-a="dup">Duplicate</button>${sel.p.type.startsWith('bp:') ? '<button data-a="editbp">Edit this build</button>' : ''}</div>`;
-    h += `<div class="row" style="margin-top:6px"><button data-a="rotl">⟲ 15°</button><button data-a="rotr">⟳ 15°</button><button data-a="level">Level ground</button></div>
-      <div class="row"><button class="warn" data-a="del">${sel.kind === 'group' ? (TER.groups[sel.g].hide ? 'Restore' : 'Remove') : 'Delete'}</button>${sel.kind === 'group' || (sel.kind === 'col' && sel.m.ov) ? '<button data-a="reset">Reset to original</button>' : ''}<button data-a="desel">Deselect</button></div>`;
+    if (sel.kind === 'sign') {
+      const sg = sel.sg, o = sg.ov || {};
+      h += `<label>Text <input type="text" maxlength="40" data-sgt value="${esc(o.t ?? sg.text)}"></label>
+        <div class="grid2"><span>background</span><input type="color" data-sgbg value="${esc(o.bg || sg.bg)}"><span>letters</span><input type="color" data-sgfg value="${esc(o.fg || sg.fg)}">${num('sgs', 'size×', o.s || 1, 0.05)}${num('sgy', 'up / down', o.dy || 0, 0.1)}${num('sgr', 'turn°', (o.r || 0) * 180 / Math.PI, 1)}</div>`;
+    }
+    const sd = sel.kind === 'prop' && PROPS[sel.p.type] && PROPS[sel.p.type].surf;
+    if (sd) {
+      const p = sel.p, ty = p.type, k = p.k || sd.k;
+      if (ty !== 'wallsign') {
+        const opts = ty === 'patch' ? [...new Set([...MATS, 'crosswalk', 'puddle'])].filter((m) => WM[m]).map((m) => [m, m]).concat(gen ? gen.texKeys().map((m) => [m, 'Claude: ' + m]) : [])
+          : Object.entries(DECALS).concat(['graffiti', 'posterCat', 'posterHoa'].filter((m) => WM[m]).map((m) => [m, m])).concat(gen ? gen.sprites().map(([id, n]) => ['sp:' + id, 'Claude sprite: ' + n]).concat(gen.texKeys().map((m) => [m, 'Claude texture: ' + m])) : []);
+        h += `<label>${ty === 'patch' ? 'Texture' : 'Picture'} <select data-sk>${opts.map(([v, l]) => `<option value="${esc(v)}" ${v === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`;
+      } else h += `<div class="grid2"><span>background</span><input type="color" data-sbg value="${esc(p.bg || sd.bg)}"><span>letters</span><input type="color" data-sfg value="${esc(p.fg || sd.fg)}"></div>`;
+      h += `<div class="grid2">${num('sw', 'width', +p.w || sd.w, 0.1)}${num('sd', ty === 'patch' || (ty === 'decal' && !p.wall) ? 'length' : 'height', +p.d || sd.d, 0.1)}${num('sy', ty === 'patch' || (ty === 'decal' && !p.wall) ? 'lift' : 'up', p.y !== undefined ? +p.y : ty === 'decal' && p.wall ? 1.5 : sd.y, ty === 'patch' || (ty === 'decal' && !p.wall) ? 0.01 : 0.1)}</div>
+        ${ty === 'decal' ? `<label><input type="checkbox" data-swall ${p.wall ? 'checked' : ''}>On a wall (stands up, faces its front)</label>` : ''}`;
+    }
+    if (sel.kind === 'multi') h += `<div class="muted">Drag any of them to move them all. Arrows nudge, Q/E turn the group. Shift+click adds or drops one.</div>${selProps().length ? '<div class="row"><button data-a="copy">Copy</button><button data-a="dup">Duplicate</button></div>' : ''}`;
+    h += `<div class="row" style="margin-top:6px"><button data-a="rotl">⟲ 15°</button><button data-a="rotr">⟳ 15°</button>${sel.kind === 'multi' || sel.kind === 'sign' ? '' : '<button data-a="level">Level ground</button>'}</div>
+      <div class="row"><button class="warn" data-a="del">${sel.kind === 'multi' ? 'Delete all' : sel.kind === 'sign' ? (sel.sg.ov && sel.sg.ov.hide ? 'Restore' : 'Remove') : sel.kind === 'group' ? (TER.groups[sel.g].hide ? 'Restore' : 'Remove') : 'Delete'}</button>${sel.kind === 'group' || (sel.kind === 'col' && sel.m.ov) || (sel.kind === 'sign' && sel.sg.ov) ? '<button data-a="reset">Reset to original</button>' : ''}<button data-a="desel">Deselect</button></div>`;
     return h;
   }
   function tabHTML() {
@@ -1471,12 +1623,13 @@ export function makeDev(o) {
       return h;
     }
     if (t === 'lights') {
-      let h = `<div class="row"><button data-t="select" class="${S.tool === 'select' ? 'on' : ''}">Select / move</button><button data-t="place" class="${S.tool === 'place' ? 'on' : ''}">Place light</button></div>`;
+      let h = `<div class="row"><button data-t="select" class="${S.tool === 'select' ? 'on' : ''}">Select / move</button><button data-a="boxsel" class="${S.boxMode ? 'on' : ''}">Box select</button><button data-t="place" class="${S.tool === 'place' ? 'on' : ''}">Place light</button></div>`;
       if (S.tool === 'place') h += `<h4>Kind</h4><div class="row">${Object.entries(LPRESETS).map(([k, v]) => `<button data-lpre="${k}" class="${S.lpre === k ? 'on' : ''}"><span style="display:inline-block;width:10px;height:10px;border-radius:5px;background:${hex(v.c)};margin-right:4px"></span>${v.label}</button>`).join('')}</div>
         <div class="muted">Tap the ground to place it, then fine-tune it below. For a lamp post with a pole, use Objects > Place > Street lamp.</div>`;
       else h += `<div class="muted">Lights near the camera show as dots in their own colour. Drag one to move it. Switch to daylight off (night) to see them.</div>`;
       const s = S.sel;
-      if (s && s.kind === 'light') {
+      if (s && s.kind === 'multi') h += inspectorHTML();
+      else if (s && s.kind === 'light') {
         const L = s.L, hl = lightHalo.get(L), orig = ORIG.includes(L);
         h += `<h4>${orig ? 'Light' : 'Your light'}</h4>
           <div class="grid2">${num('lx', 'x', L.x)}${num('lz', 'z', L.z)}${num('ly', 'height', L.y)}<span>colour</span><input type="color" data-lc value="${hex(L.c)}"></div>
@@ -1520,16 +1673,16 @@ export function makeDev(o) {
     }
     if (t === 'objects') {
       const builds = Object.entries(bps);
-      return `<div class="row"><button data-t="select" class="${S.tool === 'select' ? 'on' : ''}">Select / move</button><button data-t="place" class="${S.tool === 'place' ? 'on' : ''}">Place</button></div>
+      return `<div class="row"><button data-t="select" class="${S.tool === 'select' ? 'on' : ''}">Select / move</button><button data-a="boxsel" class="${S.boxMode ? 'on' : ''}">Box select</button><button data-t="place" class="${S.tool === 'place' ? 'on' : ''}">Place</button></div>
       ${snapHTML()}
       ${clip ? `<div class="row"><button data-a="paste">Paste ${esc(propLabel(clip.type))} here</button></div>` : ''}
       ${S.tool === 'place' ? `${CATS.map((c) => `<h4>${c}</h4><div class="row">${Object.entries(PROPS).filter(([, d]) => d.cat === c).map(([k, d]) => `<button data-pr="${k}" class="${S.prop === k ? 'on' : ''}">${d.label}</button>`).join('')}</div>`).join('')}
         ${gen && gen.sprites().length ? `<h4>Your sprites</h4><div class="row">${gen.sprites().map(([id, n]) => `<button data-pr="sp:${id}" class="${S.prop === 'sp:' + id ? 'on' : ''}">${esc(n)}</button>`).join('')}</div>` : ''}
         <h4>Your builds</h4>${builds.length ? `<div class="row">${builds.map(([id, b]) => `<button data-pr="bp:${id}" class="${S.prop === 'bp:' + id ? 'on' : ''}">${esc(b.name)}</button>`).join('')}</div>` : '<div class="muted">None yet. Make one in the Build tab.</div>'}
-        <div class="muted">Tap the ground to place it.</div>` : '<div class="muted">Tap a building, tree or prop. Drag it to move it, pull the handles to scale or turn it.</div>'}
+        <div class="muted">Tap the ground to place it.</div>` : '<div class="muted">Tap a building, tree, prop or sign. Drag it to move it, pull the handles to scale or turn it. Surfaces (Place) has ground textures, decals and sign boards.</div>'}
       ${inspectorHTML()}`;
     }
-    if (t === 'colliders') return `<div class="row"><button data-t="select" class="${S.tool === 'select' ? 'on' : ''}">Select / edit</button><button data-t="add" class="${S.tool === 'add' ? 'on' : ''}">Add</button></div>
+    if (t === 'colliders') return `<div class="row"><button data-t="select" class="${S.tool === 'select' ? 'on' : ''}">Select / edit</button><button data-a="boxsel" class="${S.boxMode ? 'on' : ''}">Box select</button><button data-t="add" class="${S.tool === 'add' ? 'on' : ''}">Add</button></div>
       ${S.tool === 'add' ? `<div class="row"><button data-c="box" class="${S.colShape === 'box' ? 'on' : ''}">Box</button><button data-c="circle" class="${S.colShape === 'circle' ? 'on' : ''}">Round</button><button data-c="draw" class="${S.colShape === 'draw' ? 'on' : ''}">Draw shape</button></div>${S.colShape === 'draw' ? `<div class="muted">${S.drawPts ? `${S.drawPts.length} point(s). Keep tapping to add corners. Tap the white first point or Finish to close the shape.` : 'Tap the ground to drop corners, one at a time.'}</div>${S.drawPts ? `<div class="row"><button data-a="drawdone" class="on" ${S.drawPts.length < 3 ? 'disabled' : ''}>Finish shape</button><button data-a="drawundo">Undo point</button><button data-a="drawcancel" class="warn">Cancel</button></div>` : ''}` : '<div class="muted">Tap the ground to add one.</div>'}` : '<div class="muted">Tap a collider. Drag it to move it, pull the handles to resize, raise or turn it.</div>'}
       ${inspectorHTML()}`;
     if (t === 'build') {
@@ -1581,7 +1734,7 @@ export function makeDev(o) {
     if (a === 'close') { e.stopPropagation(); toggleOpen(); return; }
     if (a === 'edit') { e.stopPropagation(); setEditing(!S.editing); return; }
     if (d.tab) { setTab(d.tab); return; }
-    if (d.t) { if (S.roadLast >= 0 && d.t !== 'draw') finishRoad(); S.tool = d.t; if (S.tool !== 'select' && S.tool !== 'water') S.sel = null; if (S.tool !== 'add' && S.tool !== 'wdraw') S.drawPts = null; dirtyOverlay(); }
+    if (d.t) { S.boxMode = false; if (S.roadLast >= 0 && d.t !== 'draw') finishRoad(); S.tool = d.t; if (S.tool !== 'select' && S.tool !== 'water') S.sel = null; if (S.tool !== 'add' && S.tool !== 'wdraw') S.drawPts = null; dirtyOverlay(); }
     if (d.c) { S.colShape = d.c; if (d.c !== 'draw') S.drawPts = null; }
     if (d.layer) S.layer = d.layer;
     if (d.lpre) S.lpre = d.lpre;
@@ -1629,6 +1782,7 @@ export function makeDev(o) {
     if (a === 'paste') { pasteAt(S.hoverPt || { x: cam.x, z: cam.z }); return; }
     if (d.snap !== undefined) S.snap = +d.snap;
     if (a === 'snaproad') S.snapRoad = !S.snapRoad;
+    if (a === 'boxsel') { S.boxMode = !S.boxMode; S.tool = 'select'; }
     if (gen && S.tab === 'gen' && gen.click(t, d)) return;
     renderPanel();
   });
@@ -1658,6 +1812,25 @@ export function makeDev(o) {
     }
     if (d.amp !== undefined) { pushUndo(); TER.settings.amp = parseFloat(t.value); TER.computeBase(); TER.recompute(); markDirty('t'); renderPanel(); return; }
     if (d.ptext !== undefined && S.sel && S.sel.kind === 'prop') { pushUndo(); S.sel.p.t = t.value.slice(0, 24).toUpperCase(); rebuildPropMesh(S.sel.p); markDirty('e'); renderPanel(); return; }
+    if (S.sel && S.sel.kind === 'sign' && (d.sgt !== undefined || d.sgbg !== undefined || d.sgfg !== undefined || ['sgs', 'sgy', 'sgr'].includes(d.f))) {
+      pushUndo(); const sg = S.sel.sg, o = signOv(sg), v = parseFloat(t.value);
+      if (d.sgt !== undefined) o.t = t.value.slice(0, 40);
+      if (d.sgbg !== undefined) o.bg = t.value; if (d.sgfg !== undefined) o.fg = t.value;
+      if (d.f === 'sgs' && isFinite(v)) o.s = Math.max(0.2, Math.min(6, v));
+      if (d.f === 'sgy' && isFinite(v)) o.dy = v;
+      if (d.f === 'sgr' && isFinite(v)) o.r = v * Math.PI / 180;
+      syncSign(sg); markDirty('e'); dirtyOverlay(); renderPanel(); return;
+    }
+    if (S.sel && S.sel.kind === 'prop' && (d.sk !== undefined || d.sbg !== undefined || d.sfg !== undefined || d.swall !== undefined || ['sw', 'sd', 'sy'].includes(d.f))) {
+      pushUndo(); const p = S.sel.p, v = parseFloat(t.value);
+      if (d.sk !== undefined) p.k = t.value;
+      if (d.sbg !== undefined) p.bg = t.value; if (d.sfg !== undefined) p.fg = t.value;
+      if (d.swall !== undefined) { p.wall = t.checked ? 1 : 0; if (!p.wall) delete p.y; }
+      if (d.f === 'sw' && isFinite(v)) p.w = Math.max(0.1, Math.min(80, v));
+      if (d.f === 'sd' && isFinite(v)) p.d = Math.max(0.1, Math.min(80, v));
+      if (d.f === 'sy' && isFinite(v)) p.y = Math.max(-1, Math.min(30, v));
+      rebuildPropMesh(p); markDirty('e'); dirtyOverlay(); renderPanel(); return;
+    }
     if (d.f === 'rgap') { S.roadGap = Math.max(0, Math.min(6, parseFloat(t.value) || 0)); renderPanel(); return; }
     if (gen && S.tab === 'gen' && gen.change(t, d)) return;
     if (d.bpname !== undefined && S.bp) { pushUndo(); bps[S.bp].name = t.value.slice(0, 40) || 'My build'; markDirty('e'); renderPanel(); return; }
@@ -1767,7 +1940,7 @@ export function makeDev(o) {
   else if (BAKED && BAKED.edits && BAKED.edits.gen) gen = makeGen({ bps, nid, toast, esc, mats: () => [], changed() {}, dirty() {}, onObject() {}, placeSprite() {}, noSample: true });
   renderPanel();
   startLoad().catch((err) => setStatus('Could not load saved world: ' + (err && err.message)));
-  window.__devcam = cam; window.__dev = { S, view, props, bps, pick, groundPoint, TER, GR, RD, NODES, EDGES, setTab, newBp, addPart, camera, lights, addLight, lightsDoc, setClock, placeProp, copySel, pasteAt, duplicateSel, snapProp, nudge, roadClick, snapRoadPt, bulldoze, upgradeRoad, finishRoad, saveWorld, serializeEdits, applyEdits, get gen() { return gen; }, get handles() { return handles; } };
+  window.__devcam = cam; window.__dev = { signs: SIGNS, signPick, syncSign, finishBox, selItems, rotSel, moveSel, deleteSel, S, view, props, bps, pick, groundPoint, TER, GR, RD, NODES, EDGES, setTab, newBp, addPart, camera, lights, addLight, lightsDoc, setClock, placeProp, copySel, pasteAt, duplicateSel, snapProp, nudge, roadClick, snapRoadPt, bulldoze, upgradeRoad, finishRoad, saveWorld, serializeEdits, applyEdits, get gen() { return gen; }, get handles() { return handles; } };
   return {
     camera: editorCamera,
     frame,

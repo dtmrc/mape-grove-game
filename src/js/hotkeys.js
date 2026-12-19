@@ -80,6 +80,7 @@ export const BINDINGS = [
   { g: 'edit', k: 'Mod+C / Mod+V', does: 'copy the prop, paste it at the cursor' },
   { g: 'edit', k: 'Mod+D', does: 'duplicate the prop beside itself' },
   { g: 'edit', k: 'G', does: 'grid snap: off, 0.5, 1, 2 m' },
+  { g: 'edit', k: 'Shift+Click', does: 'drag: box-select many things; click: add or drop one' },
 ];
 
 // ---------------- platform ----------------

@@ -31,7 +31,13 @@ export const MORE_PROPS = {
   chainlink: { label: 'Chain-link (4 m)', cat: 'Fences', col: { kind: 'box', w: 4, d: 0.15, h: 1.8 } },
   hedge: { label: 'Hedge (3 m)', cat: 'Fences', col: { kind: 'box', w: 3, d: 0.9, h: 1.2 } },
   smalltree: { label: 'Small tree', cat: 'Nature', col: { kind: 'circle', r: 0.25, h: 4 } },
+  // surfaces (diet, 2026-12-19: "select, edit, and make ground textures, signs, decals"): sized in the inspector
+  patch: { label: 'Ground texture', cat: 'Surfaces', col: null, surf: { k: 'sidewalk', w: 4, d: 4, y: 0.07 } },
+  decal: { label: 'Decal', cat: 'Surfaces', col: null, surf: { k: 'dc:oil', w: 1.6, d: 1.6, y: 0.08 } },
+  wallsign: { label: 'Sign board', cat: 'Signs', col: null, text: 'OPEN', surf: { w: 2.4, d: 0.6, y: 2.6, bg: '#1f3a6a', fg: '#ffffff' } },
 };
+// painted decals (hard pixels, transparent around); the Decal prop can also show any graffiti/poster, Claude texture or sprite
+export const DECALS = { 'dc:oil': 'Oil stain', 'dc:manhole': 'Manhole', 'dc:drain': 'Storm drain', 'dc:crack': 'Cracks', 'dc:arrow': 'Road arrow', 'dc:stop': 'STOP (road paint)', 'dc:park': 'Parking P', 'dc:hop': 'Hopscotch', 'dc:leaves': 'Leaf litter', 'dc:puddle': 'Puddle' };
 
 // caption textures, cached by text + colours
 const TXT = new Map();
@@ -58,6 +64,68 @@ function plate(g, text, bg, fg, w, h, x, y, z, ry = 0, both = true) {
   for (const s of both ? [0, Math.PI] : [0]) { const p = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m); p.position.set(x + Math.sin(ry + s) * 0.03, y, z + Math.cos(ry + s) * 0.03); p.rotation.y = ry + s; g.add(p); }
 }
 const glow = (c) => new THREE.MeshBasicMaterial({ color: c });
+
+// ---------- decals painted in code: 64x64, a few colours, Bayer-dithered edges ----------
+const DC = new Map();
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+const hsh = (x, y, k = 0) => { let h = (x * 374761393 + y * 668265263 + k * 2147483647) | 0; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+function decalTex(id) {
+  if (DC.has(id)) return DC.get(id);
+  const N = 64, c = document.createElement('canvas'); c.width = c.height = N;
+  const g = c.getContext('2d'), img = g.createImageData(N, N), D = img.data;
+  const put = (x, y, col, a = 255) => { if (x < 0 || y < 0 || x >= N || y >= N) return; const i = (y * N + x) * 4, C = new THREE.Color(col); D[i] = C.r * 255; D[i + 1] = C.g * 255; D[i + 2] = C.b * 255; D[i + 3] = a; };
+  const dith = (x, y, v) => v * 16 > BAYER[(y & 3) * 4 + (x & 3)];
+  const P = { white: '#e8e4d8', yellow: '#e0c040', dark: '#1c1c20', iron: '#3a3a3e', rust: '#5a4030' };
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const u = (x + 0.5) / N - 0.5, v = (y + 0.5) / N - 0.5, r = Math.hypot(u, v);
+    if (id === 'dc:oil') { const n = r + (hsh(x >> 2, y >> 2) - 0.5) * 0.12; if (n < 0.42 && dith(x, y, (0.42 - n) * 5)) put(x, y, n < 0.2 ? '#141416' : '#22222a'); }
+    else if (id === 'dc:puddle') { const n = r + (hsh(x >> 3, y >> 3, 3) - 0.5) * 0.18; if (n < 0.44) put(x, y, n > 0.38 ? '#2a3038' : (x + y) % 9 === 0 ? '#8a98b0' : '#3a4656'); }
+    else if (id === 'dc:manhole') { if (r < 0.47) put(x, y, r > 0.43 ? P.dark : ((x >> 2) + (y >> 2)) % 2 ? P.iron : '#4a4a50'); }
+    else if (id === 'dc:drain') { if (Math.abs(u) < 0.48 && Math.abs(v) < 0.3) put(x, y, Math.abs(u) > 0.44 || Math.abs(v) > 0.26 ? P.iron : (x >> 2) % 2 ? P.dark : '#4a4a50'); }
+    else if (id === 'dc:crack') { const k = Math.abs(Math.sin(u * 9 + hsh(0, y >> 3) * 2) * 0.3 - v + (hsh(x >> 3, 7) - 0.5) * 0.08); if (k < 0.025 || (Math.abs(u + v * 0.6 - 0.1) < 0.02 && v > 0)) put(x, y, '#18181c'); }
+    else if (id === 'dc:arrow') { const inShaft = Math.abs(u) < 0.07 && v > -0.05 && v < 0.46, inHead = v <= -0.05 && v > -0.45 && Math.abs(u) < (v + 0.45) * 0.75; if (inShaft || inHead) put(x, y, (hsh(x, y, 9) < 0.08) ? '#a8a49a' : P.white); }
+    else if (id === 'dc:park') { const box = Math.abs(u) < 0.42 && Math.abs(v) < 0.42 && (Math.abs(u) > 0.36 || Math.abs(v) > 0.36); const Pp = (u > -0.15 && u < -0.07 && Math.abs(v) < 0.25) || (u > -0.15 && u < 0.15 && ((v > -0.25 && v < -0.18) || (v > -0.04 && v < 0.03))) || (u > 0.08 && u < 0.15 && v > -0.25 && v < 0.03); if (box || Pp) put(x, y, P.white); }
+    else if (id === 'dc:hop') { const cx = Math.floor((u + 0.5) * 2), cy = Math.floor((v + 0.5) * 4), fu = ((u + 0.5) * 2) % 1, fv = ((v + 0.5) * 4) % 1; if (fu < 0.06 || fu > 0.94 || fv < 0.08 || fv > 0.92) put(x, y, (cx + cy) % 2 ? '#e8a0c0' : '#f0e8a0'); }
+    else if (id === 'dc:leaves') { const h = hsh(x >> 1, y >> 1, 5); if (h < 0.18 * (1 - r * 1.6)) put(x, y, ['#a85a2a', '#c8862a', '#7a5a2a', '#d8b040'][Math.floor(hsh(x >> 1, y >> 1, 6) * 4)]); }
+  }
+  if (id === 'dc:stop') { g.putImageData(img, 0, 0); g.fillStyle = P.white; g.font = 'bold 30px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.save(); g.translate(32, 32); const sw = g.measureText('STOP').width; g.scale(Math.min(1, 58 / sw), 1.8); g.fillText('STOP', 0, 0); g.restore(); }
+  else g.putImageData(img, 0, 0);
+  if (id === 'dc:stop') { const d = g.getImageData(0, 0, N, N); for (let i = 3; i < d.data.length; i += 4) d.data[i] = d.data[i] > 110 ? 255 : 0; g.putImageData(d, 0, 0); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.generateMipmaps = false;
+  DC.set(id, t); return t;
+}
+const DMAT = new Map();
+function decalMat(key, map) {
+  if (!DMAT.has(key)) DMAT.set(key, new THREE.MeshLambertMaterial({ map, transparent: true, alphaTest: 0.35, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, side: THREE.DoubleSide }));
+  return DMAT.get(key);
+}
+/** Surfaces: ground textures, decals, sign boards. ctx: { clean(key) -> material, gen } */
+export function buildSurface(type, g, p, ctx) {
+  const d0 = MORE_PROPS[type].surf, k = p.k || d0.k, w = +p.w || d0.w, d = +p.d || d0.d, y = p.y !== undefined ? +p.y : d0.y;
+  if (type === 'patch') {
+    const gt = k.startsWith('gt:'), ts = gt ? 0.5 : k === 'grass' ? 1 / 6 : 0.2;
+    const geo = new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), uv = geo.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * w * ts, uv.getY(i) * d * ts);
+    const c = new Float32Array(geo.attributes.position.count * 3).fill(1); geo.setAttribute('color', new THREE.BufferAttribute(c, 3));
+    const m = new THREE.Mesh(geo, ctx.clean(k)); m.position.y = y; g.add(m); return true;
+  }
+  if (type === 'decal') {
+    let mat = null;
+    if (k.startsWith('dc:')) mat = decalMat(k, decalTex(k));
+    else if (k.startsWith('sp:')) mat = ctx.gen && ctx.gen.spriteMat(k.slice(3));
+    else mat = ctx.clean(k);
+    const geo = p.wall ? new THREE.PlaneGeometry(w, d) : new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2);
+    const c = new Float32Array(geo.attributes.position.count * 3).fill(1); geo.setAttribute('color', new THREE.BufferAttribute(c, 3));
+    const m = new THREE.Mesh(geo, mat || decalMat('dc:oil', decalTex('dc:oil'))); m.position.set(0, p.wall ? (p.y !== undefined ? +p.y : 1.5) : y, p.wall ? 0.03 : 0); g.add(m); return true;
+  }
+  if (type === 'wallsign') {
+    const bg = p.bg || d0.bg, fg = p.fg || d0.fg, T = p.t || MORE_PROPS.wallsign.text;
+    const back = new THREE.Mesh(new THREE.BoxGeometry(w + 0.08, d + 0.08, 0.06), new THREE.MeshLambertMaterial({ color: new THREE.Color(bg).multiplyScalar(0.7) }));
+    back.position.set(0, y, 0.03); g.add(back);
+    plate(g, T, bg, fg, w, d, 0, y, 0.035, 0, false); return true;
+  }
+  return false;
+}
 
 /** Adds the meshes of prop `type` to group g. part(g, geo, key, color, x, y, z, ry) makes one tinted mesh. p = the prop (p.t = caption). */
 export function buildMore(type, g, part, p = {}) {

@@ -183,6 +183,7 @@ export function makeGen(api) {
 
   return {
     html, click, change, mat, sprite,
+    spriteMat(id) { const d = spr[id]; if (!d) return null; if (!sprMat.has(id)) sprMat.set(id, new THREE.MeshLambertMaterial({ map: texOf(canvasOf(d, true), false), alphaTest: 0.5, side: THREE.DoubleSide })); return sprMat.get(id); },
     spriteName: (id) => (spr[id] ? spr[id].name : null),
     sprites: () => Object.entries(spr).map(([id, d]) => [id, d.name]),
     texKeys: () => Object.keys(tex).map((k) => 'gt:' + k),
