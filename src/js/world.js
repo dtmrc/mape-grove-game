@@ -29,6 +29,7 @@ import { flowRoads } from './roadflow.js';
 import { initGround } from './ground.js';
 import { packGeo } from './geopack.js';
 import { buildMoreTown } from './moretown.js';   // 2026-11-28: Hwy 9 East shops, roadhouse, motel, Hollow Ln homes, farmsteads
+import { CHURCH_V2, churchMats, buildChurchV2 } from './church.js';   // 2026-12-19: church look experiment
 import { freeAfterUpload } from './vfree.js';
 import { prepareWorld, makeGroundMesh, patchMaterial, floors, setFloorProvider, chunkOf, cullBounds, inTown, hillsAt, edgeRise, noise2, heightAt as terH, slopeAt as terSlope } from './terrain.js';
 export { inTown };
@@ -837,6 +838,7 @@ export function buildWorld(scene, T) {
     iron: lambert({ map: T.iron, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide }),
   };
   for (const id of MODEL_IDS) M['h_' + id] = houseMat(id, lambert({ map: houseTex(id), vertexColors: true }));   // Tracebench houses + the gate sign
+  if (CHURCH_V2) Object.assign(M, churchMats());
   M.window.userData.night = T.windowLit; M.window.userData.day = T.window;
   patchCreek(M.creek); // water.js: flowing creek
   nightMats.push(M.window, M.lamp);
@@ -851,7 +853,7 @@ export function buildWorld(scene, T) {
   buildEdges(scene);
   buildDowntown(scene, T);
   buildPoliceStation(); // police
-  buildChapel();
+  buildChapel(M);
   buildNanaAndRV(scene);
   buildForest();
   buildLake(scene, T);
@@ -1140,9 +1142,10 @@ function buildPoliceStation() {
 }
 
 // ---------- church + cemetery ----------
-function buildChapel() {
+function buildChapel(M) {
   const cx = -74, cz = -24, F = frame(cx, cz, 0);
   const w = 9, d = 15, h = 5.5;
+  if (CHURCH_V2) buildChurchV2({ F, places, animated, M }); else {
   F.box(0, h / 2, 0, w, h, d, 'siding', 0xf8f6f0); F.bld(0, 0, w, d, h + 2);
   F.geo(gable(d + 0.6, 4, w + 0.8).rotateY(Math.PI / 2), 'shingle', 0x3a3a44, 0, h, 0);
   F.box(0, 0.2, 0, w + 0.2, 0.4, d + 0.2, 'plain', 0x8a8478);
@@ -1161,14 +1164,17 @@ function buildChapel() {
   F.floor(0, 0, w + 0.2, d + 0.2, 0.4); F.floor(0, d / 2 + 1.4, 3.6, 3.2, 0.4); // engine: foundation lip
   F.geo(plane(2, 8, 1, 2, 0.4, 1.6), 'sidewalk', 0xd8d4cc, 0, 0.05, d / 2 + 8.5);
   F.light(0, 3, d / 2 + 4, 0xffd8a0, 0.8);
+  }
+  if (CHURCH_V2) F.geo(plane(2, 8, 1, 2, 0.4, 1.6), 'sidewalk', 0xd8d4cc, 0, 0.05, 16.5);   // walk from the steps toward the road
   // marquee
-  F.box(-5.5, 0.9, d / 2 + 10, 0.2, 1.8, 0.2, 'wood', 0xffffff); F.box(-1.5, 0.9, d / 2 + 10, 0.2, 1.8, 0.2, 'wood', 0xffffff);
-  F.sign('MAPLE GROVE CHAPEL', '#f4f0e0', '#2a2a30', 4, 0.6, 2.1, d / 2 + 10.12, { tw: 512, th: 64, lx: -3.5 });
-  F.sign("CH__CH: WHAT'S MISSING? U R", '#f4f0e0', '#8a2020', 4, 0.6, 1.4, d / 2 + 10.12, { tw: 512, th: 64, lx: -3.5 });
-  F.col(-3.5, d / 2 + 10, 4.2, 0.4, 2.2);
+  const mz = d / 2 + (CHURCH_V2 ? 10 : 10), mx = CHURCH_V2 ? -4 : 0;   // new church: marquee off to the side of the walk
+  F.box(mx - 5.5, 0.9, mz, 0.2, 1.8, 0.2, 'wood', 0xffffff); F.box(mx - 1.5, 0.9, mz, 0.2, 1.8, 0.2, 'wood', 0xffffff);
+  F.sign('MAPLE GROVE CHAPEL', '#f4f0e0', '#2a2a30', 4, 0.6, 2.1, mz + 0.12, { tw: 512, th: 64, lx: mx - 3.5 });
+  F.sign("CH__CH: WHAT'S MISSING? U R", '#f4f0e0', '#8a2020', 4, 0.6, 1.4, mz + 0.12, { tw: 512, th: 64, lx: mx - 3.5 });
+  F.col(mx - 3.5, mz, 4.2, 0.4, 2.2);
   // gravel lot to the east
-  F.flat(13, 6, 14, 22, 'dirt', 0xb8b4a8, 0.04, '#8a8478');
-  places.church = { x: cx, z: cz + d / 2 + 4 };
+  F.flat(CHURCH_V2 ? 14.5 : 13, 6, 14, 22, 'dirt', 0xb8b4a8, 0.04, '#8a8478');
+  if (!CHURCH_V2) places.church = { x: cx, z: cz + d / 2 + 4 };
   // cemetery to the west, backing onto the woods
   const gx = -98, gz = -24, G = frame(gx, gz, 0);
   G.flat(0, 0, 22, 30, 'grass', 0xb8c8a8, 0.03, '#4f6a46');
