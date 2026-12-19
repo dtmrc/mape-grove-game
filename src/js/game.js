@@ -67,6 +67,7 @@ import { makeUI, loadSettings } from './ui.js'; // ui: pause menu, settings, ful
 import './hotkeys.js'; // hotkeys: ? opens the drawn keyboard map (BINDINGS table)
 import { makeClimb } from './climb.js'; // climb: trees, wall scrambles, ledge pull-ups
 import { colliders as W_COLS } from './world.js'; // climb: test handle
+import { makeSilhouettes } from './silhouettes.js'; // distant silhouettes (diet 2026-12-19)
 import { makeGamepad } from './gamepad.js'; // ui: gamepad
 import * as PDST from './pdstation.js'; // police station interior
 import { bindWater, updateWater } from './water.js'; // lake water shader
@@ -1265,6 +1266,7 @@ function updateCamera(dt) {
 
 // ---------------- day / night + lighting ----------------
 const sky = makeSky(); scene.add(sky.mesh);
+const SILH = makeSilhouettes({ scene, colliders: W_COLS }); // distant silhouettes past the draw distance (silhouettes.js)
 const moon = new THREE.DirectionalLight(0x8a90d8, 0.4); moon.position.set(-40, 60, -70); scene.add(moon);
 // soft light pools on the ground under each lamp
 const pools = (() => {
@@ -1716,6 +1718,7 @@ function frame(now) {
   WC.update(dt); // wallcrash debris + wall marks
   BRK.update(dt); // breakables: before the terrain lift (moving debris would be reset by afterRender otherwise)
   { const L = fx.dn.look, o = INT.inside || jail.active() ? 0 : 1; post.comp.uniforms.look.value.set(L.day * o, L.dusk * o, L.night * o); } // outdoor look: daynight.js + gfx.js
+  SILH.update(dt, scene.fog, sky.u.uHor.value, !(INT.inside || jail.active()), fx.dn.look.day); // silhouettes.js
   TER.indoors(INT.inside);   // indoors nothing outside is drawn (camera layer 1), so nothing needs lifting onto the terrain
   dev.frame(dt); TER.beforeRender(scene, camera, P.car ? P.car.x : P.x, P.car ? P.car.z : P.z); // engine: lift onto terrain
   sunShadow.update(dt, P.car ? P.car.x : P.x, P.car ? P.car.z : P.z);
@@ -1799,6 +1802,7 @@ window.__G.police = police; window.__G.cat = cat; window.__G.yardcats = yardcats
 // catshow: the Grand National Feline Classic at the gazebo (src/js/catshow.js)
 const catshow = makeCatShow({ scene, G, P, cat, places, quests, fishing, yardcats, say, toast, banner, Sfx, addCash, isTouch, mission: () => mission, inside: () => INT.inside }); window.__G.catshow = catshow;
 Object.assign(window.__G, { climb, colliders: W_COLS, floorAt: TER.floorAt }); // climb: test handles
+Object.assign(window.__G, { silh: SILH }); // silhouettes.js: test handle (window.__SILH = false hides them)
 window.__G.heightAt = TER.heightAt; // jailbreak suite: ground must stay flat under the cell block
 Object.assign(window.__G, { banner, toast, addCash });
 Object.assign(window.__G, { setFpsHud }); // hitchlog: test handle // robbery: banner/toast/addCash for robbery.js
