@@ -19,6 +19,7 @@ const SPOTS = [
   ['dinerlot', 55, 3.5, 8, 40, 2, 20],
   ['dinerair', 22, 22, -2, 41, 0, 17],
   ['dinerback', 26, 1.8, 25.5, 40, 2.5, 22],
+  ['dinerfront', 36, 1.6, 6.5, 36, 1.8, 16],   // diet's angle: from the sidewalk at the seating area
 ];
 module.exports = async ({ S, shot, args }) => {
   const only = args.only ? String(args.only).split(',') : null;

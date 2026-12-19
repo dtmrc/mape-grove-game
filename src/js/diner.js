@@ -216,14 +216,20 @@ export function buildRosies(K) {
     const x0 = 28.6, x1 = 55, z0 = 9.5, z1 = 24.5;
     K.addS(flatGeo(x1 - x0, z1 - z0), 'rd_lot', W, (x0 + x1) / 2, 0.045, (z0 + z1) / 2);
     const paintLine = (x, z, w, d, c = 0xf0f0f0) => K.addS(new THREE.BoxGeometry(w, 0.02, d), 'plain', c, x, 0.1, z);   // 6 cm over the lot
-    // front row along the window wall: nose-in, wheel stops by the steps
-    K.addS(flatGeo(6, 3.5), 'rd_lot', W, 49, 0.045, 7.75);   // the drive in from Main St (the sidewalk breaks here)
-    for (let k = 0; k < 4; k++) paintLine(30.5 + k * 2.7, 13.5, 0.12, 4.6);
-    for (let k = 0; k < 3; k++) { const x = 31.85 + k * 2.7; K.addS(new THREE.BoxGeometry(1.7, 0.14, 0.24), 'plain', 0xe8c020, x, 0.11, 15.6); K.colliders.push({ cx: x, cz: 15.6, r: 0.2, h: 0.15, top: 0.18 }); }
+    // front: no parking, a paved seating area between the windows and the sidewalk (diet: "turn it into a bench area")
+    K.addS(flatGeo(45.2 - x0, 16.4 - z0), 'ms_walk', 0xece4d8, (x0 + 45.2) / 2, 0.11, (z0 + 16.4) / 2);
+    for (const x of [31.4, 35.8]) { K.bench(K.frame(x, 15.3, Math.PI), 0, 0, 0); K.bench(K.frame(x, 10.6, 0), 0, 0, 0); }   // facing pairs
+    for (const x of [29.4, 33.6, 38.0]) {   // brick planters with shrubs down the middle; the two outer ones hold small trees
+      K.addS(bx(1.2, 0.5, 1.2, 1, 1), 'ms_pbrick', 0xc8a080, x, 0.25, 12.95);
+      K.addS(bx(1.0, 0.1, 1.0, 1, 1), 'dirt', 0x8a6a4a, x, 0.52, 12.95);   // soil top 7 cm over the rim
+      K.colliders.push({ cx: x, cz: 12.95, r: 0.62, h: 0.6, top: 0.5 });
+      if (x !== 33.6) K.tree(x, 12.95, 0.5, { kind: 'round' });
+      else K.addS(new THREE.IcosahedronGeometry(0.5, 0).scale(1, 0.75, 1), 'leaves', 0x6a9a4a, x, 0.85, 12.95);
+    }
     // east lot: a row of spaces against the School Rd kerb, a 6 m aisle, a concrete pad with picnic tables by the diner
     for (let k = 0; k < 6; k++) paintLine(52.4, 11.4 + k * 2.5, 5.0, 0.12);   // last line stops short of the back kerb
-    K.addS(flatGeo(2.6, 7.5), 'ms_walk', 0xe8e0d4, 43.9, 0.1, 19.8);
-    K.addS(bx(2.6, 0.12, 0.2, 0.5, 0.5), 'ms_trim', 0xb0aca4, 43.9, 0.06, 16.0);
+    K.addS(flatGeo(2.6, 7.15), 'ms_walk', 0xe8e0d4, 43.9, 0.11, 19.975);   // meets the seating area at z 16.4
+    K.addS(bx(0.2, 0.14, 23.55 - z0, 0.5, 0.5), 'ms_trim', 0xb0aca4, 45.3, 0.07, (z0 + 23.55) / 2);   // kerb between the paving and the lot
     for (const z of [18.0, 21.6]) K.picnic(43.95, z, 0);
     for (let k = 0; k < 5; k++) { const z = 12.65 + k * 2.5; K.addS(new THREE.BoxGeometry(0.24, 0.14, 1.7), 'plain', 0xe8c020, 54.2, 0.11, z); K.colliders.push({ cx: 54.2, cz: z, r: 0.2, h: 0.15, top: 0.18 }); }
     // kerb on the School Rd and back edges
