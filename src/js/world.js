@@ -30,6 +30,7 @@ import { initGround } from './ground.js';
 import { packGeo } from './geopack.js';
 import { buildMoreTown } from './moretown.js';   // 2026-11-28: Hwy 9 East shops, roadhouse, motel, Hollow Ln homes, farmsteads
 import { CHURCH_V2, churchMats, buildChurchV2 } from './church.js';   // 2026-12-19: church look experiment
+import { MAIN_ST, mainStreetMats, shop as msShop, buildMainStreetDistrict } from './mainstreet.js';   // 2026-12-19: Main Street district
 import { freeAfterUpload } from './vfree.js';
 import { prepareWorld, makeGroundMesh, patchMaterial, floors, setFloorProvider, chunkOf, cullBounds, inTown, hillsAt, edgeRise, noise2, heightAt as terH, slopeAt as terSlope } from './terrain.js';
 export { inTown };
@@ -839,6 +840,7 @@ export function buildWorld(scene, T) {
   };
   for (const id of MODEL_IDS) M['h_' + id] = houseMat(id, lambert({ map: houseTex(id), vertexColors: true }));   // Tracebench houses + the gate sign
   if (CHURCH_V2) Object.assign(M, churchMats());
+  if (MAIN_ST) Object.assign(M, mainStreetMats());
   M.window.userData.night = T.windowLit; M.window.userData.day = T.window;
   patchCreek(M.creek); // water.js: flowing creek
   nightMats.push(M.window, M.lamp);
@@ -862,6 +864,7 @@ export function buildWorld(scene, T) {
   buildSchool();
   buildPineHollow();
   { const s0 = rndSeed.get(); buildMainStreet(); rndSeed.set(s0); }   // Main Street shops: the town's random sequence stays as it was
+  if (MAIN_ST) { const s0 = rndSeed.get(); buildMainStreetDistrict({ frame, addS, bench, trashCan, hydrant, fenceRun, roofUnit, tree, colliders, lights, halos, places, animated, scene, M }); rndSeed.set(s0); }
   buildPoles(scene);
   buildFireStation();
   buildHospital();
@@ -901,11 +904,11 @@ export function buildWorld(scene, T) {
 function buildRoads() {
   // road surfaces, markings, junctions and puddles are built (and rebuilt when edited) by roads.js
   // street lamps: downtown and the Estates are lit, the country roads are dark
-  for (const t of [14, 34]) { lampAlong('X', 'W1', t, 1); lampAlong('X', 'W1', t + 10, -1); lampAlong('X', 'M1', t, -1); lampAlong('X', 'M1', t + 10, 1); }
+  for (const t of [14, 34]) { lampAlong('X', 'W1', t, 1); lampAlong('X', 'W1', t + 10, -1); if (!MAIN_ST) { lampAlong('X', 'M1', t, -1); lampAlong('X', 'M1', t + 10, 1); } }   // Main St has its own post lamps
   lampAlong('X', 'B', 16, 1); lampAlong('X', 'D', 16, -1); lampAlong('B', 'A', 20, -1);
   for (const [a, b] of [['G1', 'G2'], ['G3', 'G4'], ['G1', 'G3'], ['G2', 'G4'], ['B', 'G1']]) lampAlong(a, b, 12, 1);
   lampAlong('G2', 'G5', 10, -1);
-  for (const [a, b, s] of [['M1', 'S1', -1], ['S1', 'S2', -1], ['P1', 'PC', 1], ['PC', 'P2', -1], ['E', 'P4', 1], ['D', 'E', -1], ['M1', 'M2', 1]]) lampAlong(a, b, 18, s);
+  for (const [a, b, s] of [['M1', 'S1', -1], ['S1', 'S2', -1], ['P1', 'PC', 1], ['PC', 'P2', -1], ['E', 'P4', 1], ['D', 'E', -1], ['M1', 'M2', 1]]) if (!MAIN_ST || a !== 'M1') lampAlong(a, b, 18, s);
 }
 
 // ---------- edges: exits at the map edge, walls, the old town tree line ----------
@@ -956,8 +959,8 @@ function buildEdges(scene) {
 function buildDowntown(scene, T) {
   // ---- Quik Stop (NE corner): store at the back, pumps out front, facing Main St ----
   {
-    const cx = 30, cz = -26, F = frame(cx, cz, 0);
-    F.flat(0, 0, 40, 38, 'asphalt', 0xe6e6e6, 0.04, '#6a6a70');
+    const cx = MAIN_ST ? -37 : 30, cz = -26, F = frame(cx, cz, 0);   // MAIN_ST: moved to the old car wash lot, the district's west edge
+    if (MAIN_ST) F.flat(-5, 0, 30, 38, 'asphalt', 0xe6e6e6, 0.04, '#6a6a70'); else F.flat(0, 0, 40, 38, 'asphalt', 0xe6e6e6, 0.04, '#6a6a70');
     F.box(0, 2, -11, 16, 4, 9, 'brick', 0xffffff); F.bld(0, -11, 16, 9, 4.5);
     F.box(0, 4.2, -11, 16.6, 0.4, 9.6, 'plain', 0xe03030);
     for (const wx of [-5, -2, 4, 6.5]) shopWin(F, wx, 1.6, -6.47, 2.4, 1.8);
@@ -983,7 +986,7 @@ function buildDowntown(scene, T) {
   }
   // ---- Suds N Paws (NW corner): east-west drive-through tunnel ----
   {
-    const cx = -32, cz = -22, F = frame(cx, cz, 0);
+    const cx = MAIN_ST ? 175 : -32, cz = MAIN_ST ? -24 : -22, F = frame(cx, cz, 0);   // MAIN_ST: out on Hwy 9 East
     F.flat(0, 0, 30, 28, 'asphalt', 0xdcdcdc, 0.04, '#6a6a70');
     const wx = cx - 2, wz = cz - 3;
     for (const s of [-1, 1]) { addS(boxUV(12, 4, 0.6, 0.5), 'brick', 0xa8c8f0, wx, 2, wz + s * 2.9); colBox(wx, wz + s * 2.9, 12, 0.6, 4, 0, { bld: true }); }
@@ -1026,7 +1029,7 @@ function buildDowntown(scene, T) {
     places.green = { x: cx, z: cz };
   }
   // ---- Donut Hole (west of the green, facing Main St) ----
-  {
+  if (!MAIN_ST) {
     const cx = -44, cz = 18, F = frame(cx, cz, Math.PI);
     F.flat(0, 3, 16, 14, 'asphalt', 0xdcdcdc, 0.04, '#6a6a70');
     F.box(0, 1.7, 0, 10, 3.4, 7, 'siding', 0xffd0e0); F.bld(0, 0, 10, 7, 4);
@@ -1048,7 +1051,7 @@ function buildDowntown(scene, T) {
     places.donut = { ...(([x, z]) => ({ x, z }))(F.at(0, 6)) };
   }
   // ---- Rosie's Diner (SE wedge, chrome railcar diner) ----
-  {
+  if (!MAIN_ST) {
     const cx = 36, cz = 17, F = frame(cx, cz, Math.PI);
     F.flat(4, 1, 24, 16, 'asphalt', 0xdcdcdc, 0.04, '#6a6a70');
     F.box(0, 0.5, 0, 15, 1, 6.4, 'plain', 0x8a8a90);
@@ -1065,7 +1068,7 @@ function buildDowntown(scene, T) {
     F.sign('OPEN 24 HRS', null, '#40ff80', 1.6, 0.4, 2.8, 3.26, { glow: true });
   }
   // ---- Pizza City (2026-11-15, diet): west of the Quik Stop, facing Old Mill Rd (the diagonal), lot out front ----
-  {
+  if (!MAIN_ST) {
     // Old Mill Rd runs X(0,0) -> B(-28,-62); its normal toward this side is (0.911, -0.411). 18.6 m off the centreline
     const ry = Math.atan2(-0.911, 0.411), cx = -10.8 + 0.911 * 18.6, cz = -24 - 0.411 * 18.6, F = frame(cx, cz, ry);
     F.flat(0, 7.5, 12, 7, 'asphalt', 0xdcdcdc, 0.04, '#6a6a70');
@@ -1896,6 +1899,13 @@ function buildPineHollow() {
 const SHOP_FRONT = 9.5;
 function storefront(cx, w, d, o) {
   const cz = SHOP_FRONT + d / 2, F = frame(cx, cz, Math.PI), h = o.h || 4.4, fz = d / 2 + 0.03;
+  if (MAIN_ST) {   // 2026-12-19: the Main Street kit (mainstreet.js); same doors + windows, callers keep the centre frame F
+    const c = new THREE.Color(o.wall), red = c.r > c.g + 0.15;
+    msShop({ roofUnit }, frame(cx, SHOP_FRONT, Math.PI), { w, d, floors: o.floors ?? (h > 4.5 ? 2 : 1), brick: red ? 'red' : 'pale', wall: red ? 0xffffff : o.wall, trim: o.trim,
+      cornice: o.cornice, up: o.up, doorX: o.doorX ?? 0, doorW: o.doorW ?? 1.3, wins: o.wins.map(([x, ww]) => [x, Math.min(ww, 3.4)]), alt: o.alt, awning: o.awning ? o.awning[0] : null,
+      name: o.name, signBg: o.signBg, signFg: o.signFg, glow: o.glow, signW: o.signW, lightCol: o.lightCol });
+    return F;
+  }
   F.box(0, h / 2, 0, w, h, d, o.brick ? 'brick' : 'siding', o.wall);
   F.bld(0, 0, w, d, h + 0.8);
   F.box(0, h + 0.4, fz - 0.17, w + 0.1, 0.8, 0.3, 'plain', o.trim);        // false-front parapet
@@ -1940,7 +1950,7 @@ function lumberStack(F, lx, lz, len, w, h, col = 0xf2d8a8, rr = 0) {
 }
 function buildMainStreet() {
   // the sidewalk in front of the shops
-  frame(95, 7.9, 0).flat(0, 0, 58, 3.4, 'sidewalk', 0xe4e0d8, 0.065, '#b8b4ac');
+  if (!MAIN_ST) frame(95, 7.9, 0).flat(0, 0, 58, 3.4, 'sidewalk', 0xe4e0d8, 0.065, '#b8b4ac');
   // ---- Bev's Threads: clothing, two storeys of pale brick ----
   {
     const F = storefront(72.5, 12, 11, { h: 7.2, brick: true, wall: 0xf4e4d8, trim: 0x5a2a4a, door: 0x5a2a4a, wins: [[-3.5, 3.4], [3.5, 3.4]], winCol: 0xffe8f0,
@@ -2064,7 +2074,7 @@ function buildMainStreet() {
     places.mechanic = (([x, z]) => ({ x, z, name: "Duke's Auto Repair" }))(F.at(2, d / 2 + 2.5));
   }
   // lamps and a hydrant for the new block
-  for (const t of [38, 58]) lampAlong('M1', 'M2', t, 1);
+  if (!MAIN_ST) for (const t of [38, 58]) lampAlong('M1', 'M2', t, 1);
   hydrant(96.5, 7.5);
 }
 

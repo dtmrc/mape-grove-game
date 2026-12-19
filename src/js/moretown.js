@@ -8,6 +8,7 @@
 //   Hollow Ln, east of Pine Hollow: six country homes
 //   Sawyer Farm Rd, north of the school: two farmsteads (farmhouse, barn, silo / grain bins)
 import * as THREE from 'three';
+import { MAIN_ST } from './mainstreet.js';   // 2026-12-19: the post office, bank and Dollar Barn moved onto Main St
 
 export const MORE_TOWN = true;   // flag: false builds none of it
 
@@ -336,7 +337,7 @@ function farmsteads(K) {
  *  hydrant, fenceRun, shopWin, roofUnit, coping, sgn, via, NODES, colliders, places). */
 export function buildMoreTown(K) {
   if (!MORE_TOWN) return;
-  postOffice(K); bank(K); dollarBarn(K);
+  if (!MAIN_ST) { postOffice(K); bank(K); dollarBarn(K); }
   rustySpur(K); motel(K);
   hollowLane(K);
   farmsteads(K);

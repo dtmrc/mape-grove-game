@@ -49,7 +49,7 @@ export function makeJobs(A) {
   if (S.forsale || G.done.gary) { S.forsale = true; putForSale(); }
 
   // ---------- giver markers ----------
-  const dinerDoor = { x: 29.5, z: 13.77, yaw: Math.PI };   // interiors.js builtinEntries: Rosie's front door, opens to -z
+  const dinerDoor = (places.diner && places.diner.door) || { x: 29.5, z: 13.77, yaw: Math.PI };   // interiors.js builtinEntries: Rosie's front door
   giverMarks.fish = makeMarker('mission', dinerDoor.x, dinerDoor.z - 3.1);
   { const m = ahead(places.nana, 4.0, -4.8); giverMarks.repo = makeMarker('mission', m.x, m.z); }   // on the lawn, clear of the porch windows
   { const m = ahead(places.quik, 3.0, 5.6); giverMarks.signs = makeMarker('mission', m.x, m.z); }   // forecourt corner, clear of the door and the pumps

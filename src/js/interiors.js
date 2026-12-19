@@ -108,6 +108,10 @@ function builtinEntries(places) {
   // donut: frame(-44,18,PI), 10x7 shop; door face local (0,3.53) -> world (-44,14.47) facing -z; store windows at local x -3/+3
   //        -> world x -41/-47. Facing the shop you look +z, so world -x is your right = room +x (yaw PI mirrors x).
   E.donut = [D(-44, 14.47, Math.PI), Wn(-47, 14.47, Math.PI, 3, 2.4), Wn(-41, 14.47, Math.PI, -3, 2.4)];
+  // 2026-12-19 Main Street district (mainstreet.js): the diner and the donut shop moved; their entries come with the place
+  const fromPlace = (p) => [D(p.door.x, p.door.z, p.door.yaw), ...p.wins.map((w) => Wn(w.x, w.z, p.door.yaw, w.ix, w.iz))];
+  if (P.diner && P.diner.door) E.diner = fromPlace(P.diner);
+  if (P.donut && P.donut.door) E.donut = fromPlace(P.donut);
   return E;
 }
 const FLAVOR = {   // `${room}:${spot}` first, then `${spot}`

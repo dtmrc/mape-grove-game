@@ -306,7 +306,7 @@ export function makeHoaStory(ctx) {
   // ---------- quest log ----------
   const COL = '#ffd23f';
   const chk = (x, z, label, r = 3) => (dist(x, z) > r && !inRoom() ? { x, z, r: 2.5, label, col: COL } : null);
-  const giverAt = (k) => (k === 'rosie' ? { x: 29.5, z: 10.7, label: 'Rosie\'s Diner' } : k === 'earl' ? (fishing && fishing.SHOP && fishing.SHOP.mark ? { ...fishing.SHOP.mark, label: 'Earl' } : null) : NPC[k] ? { x: NPC[k].x, z: NPC[k].z, label: SIGNERS[k].name.replace(/^the /, '') } : null);
+  const giverAt = (k) => (k === 'rosie' ? { ...(places.diner && places.diner.door ? { x: places.diner.door.x, z: places.diner.door.z - 3.07 } : { x: 29.5, z: 10.7 }), label: 'Rosie\'s Diner' } : k === 'earl' ? (fishing && fishing.SHOP && fishing.SHOP.mark ? { ...fishing.SHOP.mark, label: 'Earl' } : null) : NPC[k] ? { x: NPC[k].x, z: NPC[k].z, label: SIGNERS[k].name.replace(/^the /, '') } : null);
   const Q = {
     id: 'notice', kind: 'story', title: 'Notice to Vacate', giver: 'Tyrone and Sharique', where: 'your RV', reward: 250,
     blurb: 'The HOA President and his husband want the RV off Lot 1 in three days. Get neighbors to sign your petition, then beat the board at a hearing. Unpaid fines make the board stronger.',
