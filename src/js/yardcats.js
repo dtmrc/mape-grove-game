@@ -19,7 +19,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import GLB from '../models/goobles.glb';
+import GLB from '../models/goobles-base.glb'; // the unclothed base; Goobles himself wears the casual outfit (goobles.glb)
 import { HOUSES } from './houses.js';
 import { addShadow } from './models.js';
 import { quests } from './questlog.js';

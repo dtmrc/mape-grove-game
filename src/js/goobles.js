@@ -1,4 +1,4 @@
-// Goobles, the playable cat, from Tracebench (tools/tracebench/models/goobles-base/Goobles-base.glb, the unclothed base, embedded at build time).
+// Goobles, the playable cat, from Tracebench (tools/tracebench/goobles/casual/Goobles-casual.glb: blue shirt, khakis, shoes, no tail; diet 2026-12-19; embedded at build time).
 //
 // The rest of the game drives the player through the old procedural rig: cat.userData.{body, torso, head, arms[2], legs[2]}
 // gets rotations written to it (punch, cuffs, fishing, gun aim, knocked down, flips) and props get .add()-ed to arms[1],
@@ -130,6 +130,9 @@ export function makeGoobles(o = {}) {
         }
       }
     });
+    // casual outfit parts go by the base model's names, so wardrobe.js can still wrap clothes over them
+    const ALIAS = { Shirt: 'Body', Sleeves: 'Arms', Pants: 'Legs', Shoes: 'Feet' };
+    model.traverse((n) => { if (n.isSkinnedMesh && ALIAS[n.name]) n.name = ALIAS[n.name]; });
     holder.add(model);
     // sockets laid out like the old pivots: arms' local -Y runs down the arm to the paw (old paw centre 0.17 m from the shoulder)
     const hand = (sk, bn, s) => { bones[bn].add(sk); sk.position.set(s * (0.06 - 0.17 / S), 0, 0); sk.rotation.set(0, 0, s * Math.PI / 2); };

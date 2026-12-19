@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-19: casual Goobles (goobles.js)
+- diet picked the new Tracebench casual Goobles (Tracebench 1.2.0 zip, goobles/casual, 2026-12-18): blue button shirt,
+  khakis with thigh pockets, brown shoes, green eyes, no tail. `src/models/goobles.glb` is that file. Same 26-bone rig
+  minus the tail bones and the same clips, so every pose, prop and the climb quad pose still work.
+- Its parts are named Shirt/Sleeves/Pants/Shoes; goobles.js renames them Body/Arms/Legs/Feet on load so wardrobe.js
+  still wraps Bev's clothes over them.
+- The yard cats used to re-colour Goobles' own GLB. They now load `src/models/goobles-base.glb` (the previous unclothed
+  base, unchanged), so they don't wear his shirt.
+- Lookbook: `node tools/qa/qa.cjs run tools/qa/scenarios/goobles-look.cjs`.
+
 ## 2026-12-17: day music removed (music.js)
 - diet: "i hate the day track. get rid of it". The day piece "Bramble Lane" and its six day-only samples are gone
   (in git history at 8797feb). The town is quiet by day; the night piece still fades in from 7:30 PM and out by 5:30 AM.
