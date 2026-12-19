@@ -269,7 +269,7 @@ nd('ME', -104, -160);
 link(['HN', 'RAMP'], { t: 'hwy' });
 link(['RAMP', 'A'], { t: 'hwy' });
 link(['A', 'B', 'X'], { t: 'hwy' });
-link(['X', 'D', 'E', 'F']);
+if (MAIN_ST) link(['D', 'E', 'F']); else link(['X', 'D', 'E', 'F']);   // Old Mill Rd's leg into downtown (X-D, beside Rosie's) removed 2026-12-19 (diet: "get rid of this road")
 link(['W1', 'X']);
 link(['X', 'M1', 'M2', 'HE'], { t: 'hwy' });
 link(['HE', 'HX'], { t: 'hwy' });
@@ -311,7 +311,7 @@ for (const e of EDGES) if (ESTATE_NODES.has(e.a) && ESTATE_NODES.has(e.b)) e.sw 
 // 2026-11-24 roads overhaul (diet: "driving is sluggish with all the tight turns"): every corner becomes a curve sized for
 // its road (roadflow.js). Corner nodes slide onto their arc; arc nodes are appended after all hand-placed ones.
 // Buildings below are placed after this, so they see the curved roads.
-export const FLOW_REPORT = flowRoads(NODES, EDGES);
+export const FLOW_REPORT = flowRoads(NODES, EDGES, MAIN_ST ? { SKIP: new Set(['X', 'D']) } : {});   // X and D lost Old Mill Rd's leg (2026-12-19): keep them square, as when they were crossroads
 for (const L of ADJ) L.length = 0;
 while (ADJ.length < NODES.length) ADJ.push([]);
 for (const e of EDGES) { const { a, b, ...o } = e; ADJ[a].push({ n: b, ...o }); ADJ[b].push({ n: a, ...o }); }
@@ -330,7 +330,7 @@ function via(a, b) {
 function edgeOf(a, b) { const p = via(a, b); return p && EDGES.find((q) => (q.a === p[0] && q.b === p[1]) || (q.a === p[1] && q.b === p[0])); }
 
 /** Where the race and other scripted things go. */
-places.raceRoute = ['M1', 'S1', 'S2', 'A', 'B', 'X', 'D', 'L1', 'L2', 'W3', 'W2', 'W1', 'X'].map((k) => ({ x: NODES[N[k]].x, z: NODES[N[k]].z }));
+places.raceRoute = ['M1', 'S1', 'S2', 'A', 'B', 'X', ...(MAIN_ST ? ['M1', 'P1'] : []), 'D', 'L1', 'L2', 'W3', 'W2', 'W1', 'X'].map((k) => ({ x: NODES[N[k]].x, z: NODES[N[k]].z }));
 places.raceStart = { x: 30, z: 0, yaw: Math.PI / 2 };
 
 // ---------- districts ----------
@@ -906,7 +906,7 @@ function buildRoads() {
   // road surfaces, markings, junctions and puddles are built (and rebuilt when edited) by roads.js
   // street lamps: downtown and the Estates are lit, the country roads are dark
   for (const t of [14, 34]) { lampAlong('X', 'W1', t, 1); lampAlong('X', 'W1', t + 10, -1); if (!MAIN_ST) { lampAlong('X', 'M1', t, -1); lampAlong('X', 'M1', t + 10, 1); } }   // Main St has its own post lamps
-  lampAlong('X', 'B', 16, 1); lampAlong('X', 'D', 16, -1); lampAlong('B', 'A', 20, -1);
+  lampAlong('X', 'B', 16, 1); if (!MAIN_ST) lampAlong('X', 'D', 16, -1); lampAlong('B', 'A', 20, -1);
   for (const [a, b] of [['G1', 'G2'], ['G3', 'G4'], ['G1', 'G3'], ['G2', 'G4'], ['B', 'G1']]) lampAlong(a, b, 12, 1);
   lampAlong('G2', 'G5', 10, -1);
   for (const [a, b, s] of [['M1', 'S1', -1], ['S1', 'S2', -1], ['P1', 'PC', 1], ['PC', 'P2', -1], ['E', 'P4', 1], ['D', 'E', -1], ['M1', 'M2', 1]]) if (!MAIN_ST || a !== 'M1') lampAlong(a, b, 18, s);
@@ -2229,7 +2229,7 @@ function buildPoles(scene) {
       }
     });
   };
-  chain(['A', 'B', 'X', 'D', 'E'], 1);
+  if (MAIN_ST) { chain(['A', 'B', 'X'], 1); chain(['D', 'E'], 1); } else chain(['A', 'B', 'X', 'D', 'E'], 1);
   chain(['X', 'W1', 'W2', 'W3'], 1);
   chain(['M1', 'M2', 'P2', 'P4'], -1);
   chain(['M1', 'S1', 'S2'], 1);

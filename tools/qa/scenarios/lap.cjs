@@ -4,8 +4,8 @@
 module.exports = async ({ S, args, log }) => {
   const ROUTES = {
     country: ['EW', 'CW3', 'CNW', 'CN0', 'HNJ', 'CN1', 'CN2', 'CNE', 'CE1', 'HEJ', 'HX', 'HE', 'M2', 'M1', 'X', 'B', 'G1', 'G3', 'G4', 'GW1', 'EW'],
-    town: ['X', 'M1', 'S1', 'S2', 'A', 'B', 'X', 'D', 'P1', 'PC', 'P2', 'P4', 'E', 'D', 'X'],
-    lake: ['X', 'W1', 'W2', 'W3', 'L2', 'L1', 'D', 'X'],
+    town: ['X', 'M1', 'S1', 'S2', 'A', 'B', 'X', 'M1', 'P1', 'PC', 'P2', 'P4', 'E', 'D', 'P1', 'M1', 'X'],   // Old Mill Rd X-D removed 2026-12-19
+    lake: ['X', 'W1', 'W2', 'W3', 'L2', 'L1', 'D', 'P1', 'M1', 'X'],
   };
   const route = ROUTES[args.route || 'country'];
   const r = await S.js(async ([route, car]) => {

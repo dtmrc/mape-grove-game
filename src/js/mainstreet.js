@@ -457,7 +457,7 @@ export function buildMainStreetDistrict(K) {
   sidewalk(K, 65.5, 124, 1);
   sidewalk(K, 65.5, 124, -1);   // the school side
   sidewalk(K, -56, -10, -1);
-  sidewalk(K, -56, 0.5, 1);
+  sidewalk(K, -56, 13, 1);   // runs on past the old Old Mill Rd mouth (that leg was removed)
   alley(K, 66, 106.5, 21.6, 25.6);
   // ---------------- street furniture ----------------
   for (const x of [10, 26, 42, 70, 86, 102, 118]) { postLamp(K, x, 8.9); postLamp(K, x + 8, -8.9); }
