@@ -6,7 +6,7 @@ module.exports = {
   async run({ S, check, shot }) {
     const base = await S.js(async () => {
       const QA = window.QA, L = window.__LIFE;
-      QA.start(); await QA.tp('donut'); QA.time(11, { freeze: true }); QA.step(200, { render: false });
+      QA.start(); await QA.tp('20,8'); QA.time(11, { freeze: true }); QA.step(200, { render: false });   // Main St sidewalk, mid-downtown (was the old Donut Hole)
       return { seats: L.seats.length, shops: L.shops.length, stats: L.stats(), on: L.S.on };
     });
     check('benches and store fronts registered', base.seats >= 10 && base.shops >= 10, base);
