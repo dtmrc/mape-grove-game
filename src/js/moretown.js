@@ -337,7 +337,8 @@ function farmsteads(K) {
  *  hydrant, fenceRun, shopWin, roofUnit, coping, sgn, via, NODES, colliders, places). */
 export function buildMoreTown(K) {
   if (!MORE_TOWN) return;
-  if (!MAIN_ST) { postOffice(K); bank(K); dollarBarn(K); }
+  if (!MAIN_ST) { postOffice(K); bank(K); }
+  dollarBarn(K);   // stand-alone again (diet 2026-12-19); its own redesign comes after Rosie's
   rustySpur(K); motel(K);
   hollowLane(K);
   farmsteads(K);

@@ -30,6 +30,7 @@ import { initGround } from './ground.js';
 import { packGeo } from './geopack.js';
 import { buildMoreTown } from './moretown.js';   // 2026-11-28: Hwy 9 East shops, roadhouse, motel, Hollow Ln homes, farmsteads
 import { CHURCH_V2, churchMats, buildChurchV2 } from './church.js';   // 2026-12-19: church look experiment
+import { dinerMats } from './diner.js';   // Rosie's Diner, stand-alone (2026-12-19)
 import { MAIN_ST, mainStreetMats, shop as msShop, buildMainStreetDistrict } from './mainstreet.js';   // 2026-12-19: Main Street district
 import { freeAfterUpload } from './vfree.js';
 import { prepareWorld, makeGroundMesh, patchMaterial, floors, setFloorProvider, chunkOf, cullBounds, inTown, hillsAt, edgeRise, noise2, heightAt as terH, slopeAt as terSlope } from './terrain.js';
@@ -54,7 +55,7 @@ const MAP = [];               // minimap shapes
 function signMat(map, o = {}) { const m = basic({ map, ...o }); signMats.push(m); return m; }
 
 const buckets = {};
-const NO_AO = new Set(['grass', 'road', 'asphalt', 'crosswalk', 'sidewalk', 'dirt', 'shadow', 'shadowR', 'lamp', 'puddle', 'creek', 'storeWin', 'posterCat', 'posterHoa', 'graffiti', 'shingle', 'leaves']);
+const NO_AO = new Set(['grass', 'road', 'asphalt', 'crosswalk', 'sidewalk', 'dirt', 'shadow', 'shadowR', 'lamp', 'puddle', 'creek', 'storeWin', 'posterCat', 'posterHoa', 'graffiti', 'shingle', 'leaves', 'rd_lot', 'rd_roof']);
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _s = new THREE.Vector3(), _p = new THREE.Vector3();
 
 function addS(geo, key, color, x, y, z, ry = 0) {
@@ -840,7 +841,7 @@ export function buildWorld(scene, T) {
   };
   for (const id of MODEL_IDS) M['h_' + id] = houseMat(id, lambert({ map: houseTex(id), vertexColors: true }));   // Tracebench houses + the gate sign
   if (CHURCH_V2) Object.assign(M, churchMats());
-  if (MAIN_ST) Object.assign(M, mainStreetMats());
+  if (MAIN_ST) Object.assign(M, mainStreetMats(), dinerMats());
   M.window.userData.night = T.windowLit; M.window.userData.day = T.window;
   patchCreek(M.creek); // water.js: flowing creek
   nightMats.push(M.window, M.lamp);
@@ -864,7 +865,7 @@ export function buildWorld(scene, T) {
   buildSchool();
   buildPineHollow();
   { const s0 = rndSeed.get(); buildMainStreet(); rndSeed.set(s0); }   // Main Street shops: the town's random sequence stays as it was
-  if (MAIN_ST) { const s0 = rndSeed.get(); buildMainStreetDistrict({ frame, addS, bench, trashCan, hydrant, fenceRun, roofUnit, tree, colliders, lights, halos, places, animated, scene, M }); rndSeed.set(s0); }
+  if (MAIN_ST) { const s0 = rndSeed.get(); buildMainStreetDistrict({ frame, addS, bench, picnic, trashCan, hydrant, fenceRun, roofUnit, tree, colliders, lights, halos, places, animated, scene, M }); rndSeed.set(s0); }
   buildPoles(scene);
   buildFireStation();
   buildHospital();

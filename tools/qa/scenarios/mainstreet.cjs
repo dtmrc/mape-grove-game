@@ -3,7 +3,7 @@
 // Spot = [name, eyeX, eyeY(above ground), eyeZ, lookX, lookY(above ground), lookZ]
 const SPOTS = [
   ['n1', 4, 1.7, 3, 30, 3, -10],        // looking east along the north row
-  ['s2', 58, 1.7, -3, 36, 3, 10],       // diner + Dollar Barn from across the street
+  ['s2', 58, 1.7, -3, 36, 3, 10],       // Rosie's + lot from across the street
   ['s3', 62, 1.7, 3, 95, 3, 11],        // Bev's .. Hank's
   ['street', -2, 2.2, 0, 60, 2.5, 0],   // down Main St
   ['nalley', 4, 1.7, -25, 50, 2, -24],  // north rear alley
@@ -14,6 +14,11 @@ const SPOTS = [
   ['lot', 12, 4, -46, 40, 1, -30],
   ['quik', -10, 2.5, 6, -37, 2, -14],
   ['aerial', -5, 40, 50, 40, 0, -5],
+  ['diner', 30, 1.6, 4, 37, 3.2, 17],   // the reference angle: front three-quarter from the street
+  ['dinerdoor', 44.5, 1.6, 8.5, 40.5, 2, 15.5],
+  ['dinerlot', 55, 3.5, 8, 40, 2, 20],
+  ['dinerair', 22, 22, -2, 41, 0, 17],
+  ['dinerback', 26, 1.8, 25.5, 40, 2.5, 22],
 ];
 module.exports = async ({ S, shot, args }) => {
   const only = args.only ? String(args.only).split(',') : null;

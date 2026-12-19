@@ -10,6 +10,7 @@
 // (everything of a shop stays inside its own [-w/2, w/2]), and windows / signs are drawn with a depth offset.
 import * as THREE from 'three';
 import { lambert, phong } from './gfx.js';
+import { buildRosies } from './diner.js';
 
 export const MAIN_ST = true;   // flag: false keeps the old scattered downtown
 
@@ -17,12 +18,12 @@ export const MAIN_ST = true;   // flag: false keeps the old scattered downtown
 let seed = 4242;
 const R = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
-const dith = (x, y, t) => t * 16 > BAYER[(y & 3) * 4 + (x & 3)] + 0.5;
-const hash = (a, b) => { let h = (a * 374761393 + b * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
-const add = (c, k) => [c[0] + k, c[1] + k, c[2] + k];
-const mul = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
+export const dith = (x, y, t) => t * 16 > BAYER[(y & 3) * 4 + (x & 3)] + 0.5;
+export const hash = (a, b) => { let h = (a * 374761393 + b * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+export const add = (c, k) => [c[0] + k, c[1] + k, c[2] + k];
+export const mul = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
 
-function paint(w, h, fn, o = {}) {
+export function paint(w, h, fn, o = {}) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
   const g = c.getContext('2d'), img = g.createImageData(w, h), d = img.data;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
@@ -222,7 +223,7 @@ export function mainStreetMats() {
 }
 
 // ---------- geometry helpers (UVs in metres) ----------
-function bx(w, h, d, su = 0.5, sv = su) {
+export function bx(w, h, d, su = 0.5, sv = su) {
   const g = new THREE.BoxGeometry(w, h, d, 1, h > 3 ? 2 : 1, 1);
   const p = g.attributes.position, n = g.attributes.normal, uv = g.attributes.uv;
   if (h > 3) for (let i = 0; i < p.count; i++) if (Math.abs(p.getY(i)) < 1e-4) p.setY(i, -h / 2 + 1.4);
@@ -233,7 +234,7 @@ function bx(w, h, d, su = 0.5, sv = su) {
   return g;
 }
 /** bx without its top face (the flat roof plane sits there instead). */
-function bxOpen(w, h, d, su, sv) {
+export function bxOpen(w, h, d, su, sv) {
   const g = bx(w, h, d, su, sv), idx = g.index.array, keep = [];
   for (const gr of g.groups) if (gr.materialIndex !== 2) for (let i = gr.start; i < gr.start + gr.count; i++) keep.push(idx[i]);
   g.setIndex(keep); g.clearGroups();
@@ -336,7 +337,7 @@ export function shop(K, F, o) {
 // The district. Main St (Hwy 9) runs along z = 0, 12 m wide (kerbs at z = +-6); sidewalks z +-6..+-9.5, shop fronts at
 // z = +-9.5. North side frames face +z (frame yaw 0), south side frames face -z (yaw PI: local +x is world -x).
 //   N1  north, x 6.5..53.5:  First Farmers Bank, Post Office, (passage), Donut Hole, Pizza City; rear alley + parking lot
-//   S2  south, x 27..54:     Rosie's Diner, Dollar Barn; pocket plaza in the corner by Old Mill Rd; rear alley
+//   S2  south, x 28.5..55:   Rosie's Diner (diner.js), stand-alone, with its parking lot; pocket plaza by Old Mill Rd
 //   S3  south, x 66.5..124:  Bev's Threads, Sal's Barber, Lucky Pawn, Hank's Hardware (same doors as before, so the
 //                            interiors line up), lumber yard; rear alley with privacy fences against the back yards
 // Quik Stop (gas) moves to the old car wash lot at the district's west edge, the car wash out to Hwy 9 East.
@@ -437,23 +438,9 @@ export function buildMainStreetDistrict(K) {
   K.frame(32, -37, 0).flat(0, 0, 44, 18, 'asphalt', 0xd8d8d8, 0.04, '#6a6a70');   // municipal lot behind the shops
   for (let k = 0; k < 9; k++) K.addS(new THREE.BoxGeometry(0.12, 0.02, 4.5), 'plain', 0xf0f0f0, 14 + k * 4.5, 0.1, -40.5);   // 6 cm over the lot, no flicker
   alley(K, 30.6, 33.4, -23, -9.6);
-  // ---------------- S2: south side, x 27..54 ----------------
-  {
-    const cx = 35, F = south(K, cx);
-    shop(K, F, { w: 16, d: 11, floors: 1, brick: 'pale', wall: 0xf4f0e8, trim: 0xd02a2a, cornice: 'band', doorX: 6.5, doorW: 1.2,
-      wins: [[-6.2, 2.0], [-3.8, 2.0], [0.6, 2.0], [3.4, 2.0]], awning: 0xd02a2a, name: "ROSIE'S DINER", signBg: '#111111', signFg: '#ff4a6a', glow: true, signW: 9, lightCol: 0xff6a8a });
-    F.sign('OPEN 24 HRS', null, '#40ff80', 1.6, 0.4, 2.85, 0.22, { glow: true, lx: -1.6 });
-    const door = awayFrom(F, 6.5, 0.03);
-    P.diner = { ...awayFrom(F, 0, 1.4), name: "Rosie's Diner", door: { ...door, yaw: Math.PI }, wins: [[-3.8, -3.0, 3.2], [0.6, 0.5, 3.2]].map(([lx, ix, iz]) => ({ ...awayFrom(F, lx, 0.03), ix, iz })) };
-  }
-  {
-    const F = south(K, 48.5);
-    shop(K, F, { w: 11, d: 11, floors: 2, brick: 'red', wall: 0xe8d0c0, trim: 0x9a2a22, cornice: 'stepped', up: 'rect', upN: 3, doorX: -2.5, doorW: 1.3,
-      wins: [[0.6, 2.4], [3.4, 2.4]], alt: true, awning: 0x9a2a22, name: 'DOLLAR BARN', signBg: '#9a2a22', signFg: '#fff0c0', lightCol: 0xfff0c8 });
-    P.dollar = { ...awayFrom(F, -2.5, 2), name: 'Dollar Barn' };
-  }
-  sidewalk(K, 13, 54.5, 1);
-  alley(K, 27, 55, 20.5, 24.5);
+  // ---------------- S2: south side: Rosie's Diner stands alone with its parking lot (diner.js) ----------------
+  buildRosies(K);
+  sidewalk(K, 13, 46, 1); sidewalk(K, 52, 54.5, 1);   // the lot's drive in from Main St breaks the sidewalk at x 46..52
   // pocket plaza in the corner between Main St and Old Mill Rd
   {
     const pts = [[13.5, 9.6], [26.8, 9.6], [26.8, 19.8]];
@@ -480,8 +467,8 @@ export function buildMainStreetDistrict(K) {
   K.hydrant(31.5, -7.2); K.hydrant(56.2, 7.2);
   // ---------------- back of the blocks: dumpsters, crates, fences ----------------
   for (const [x, z, ry, c] of [[9, -23.8, 0, 0x2a5a3a], [21, -23.8, 0, 0x2a4a7a], [36, -23.4, 0, 0x2a5a3a], [46, -23.4, 0, 0x6a2a2a],
-    [30, 21.3, Math.PI, 0x2a5a3a], [45, 21.3, Math.PI, 0x2a4a7a], [70, 22.4, Math.PI, 0x2a5a3a], [84, 22.4, Math.PI, 0x6a2a2a], [96, 23, Math.PI, 0x2a4a7a]]) dumpster(K, x, z, ry, c);
-  for (const [x, z, ry] of [[15, -23.6, 0], [41, -23.3, 0], [38, 21.2, Math.PI], [77, 22.3, Math.PI]]) crates(K, x, z, ry);
+    [36.5, 24.2, Math.PI, 0x2a5a3a], [70, 22.4, Math.PI, 0x2a5a3a], [84, 22.4, Math.PI, 0x6a2a2a], [96, 23, Math.PI, 0x2a4a7a]]) dumpster(K, x, z, ry, c);
+  for (const [x, z, ry] of [[15, -23.6, 0], [41, -23.3, 0], [77, 22.3, Math.PI]]) crates(K, x, z, ry);
   // privacy fences between the S3 alley and the Hollow Ln back yards; chain link round the municipal lot
   K.fenceRun(66, 25.9, 106.5, 25.9, 'privacy');
   K.fenceRun(10, -46.2, 54, -46.2, 'chain'); K.fenceRun(54, -46.2, 54, -28, 'chain');
