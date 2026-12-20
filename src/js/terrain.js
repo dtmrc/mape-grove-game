@@ -296,6 +296,57 @@ function bldAt(x, z) {
   return 0;
 }
 
+// ---------- ground pads (diet, 2026-12-20: "move around, insert or delete concrete/asphalt/etc. pads located underneath
+// buildings like those in Rosie's Diner") ----------
+// Every flat rectangle of a paving material (lots, slabs, walks, alleys) that is bigger than the building it may sit under
+// becomes its own movable group: the editor picks it like a building (move, turn, size, remove). Paint and small flat bits
+// lying on a pad (parking stripes, markings) join the smallest pad under them so they travel with it.
+const PAD_KEYS = new Set(['asphalt', 'sidewalk', 'ms_walk', 'rd_lot', 'dirt', 'plain', 'gravel', 'concrete', 'brick', 'ms_trim', 'wood']);
+export const pads = [];   // group indices of pads
+function rectOf(g) {   // an oriented rectangle that the triangles fill exactly, or null
+  const p = g.attributes.position, n = p.count; if (n < 6) return null;
+  let area = 0;
+  for (let i = 0; i + 2 < n; i += 3) area += Math.abs((p.getX(i + 1) - p.getX(i)) * (p.getZ(i + 2) - p.getZ(i)) - (p.getX(i + 2) - p.getX(i)) * (p.getZ(i + 1) - p.getZ(i))) / 2;
+  for (const [a, b] of [[0, 1], [1, 2], [0, 2]]) {   // one of the first triangle's edges runs along a side
+    let ux = p.getX(b) - p.getX(a), uz = p.getZ(b) - p.getZ(a); const L = Math.hypot(ux, uz); if (L < 1e-4) continue; ux /= L; uz /= L;
+    const vx = -uz, vz = ux; let u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9;
+    for (let i = 0; i < n; i++) { const x = p.getX(i), z = p.getZ(i), u = x * ux + z * uz, v = x * vx + z * vz; if (u < u0) u0 = u; if (u > u1) u1 = u; if (v < v0) v0 = v; if (v > v1) v1 = v; }
+    const w = u1 - u0, d = v1 - v0; if (w * d < 1e-3 || Math.abs(area - w * d) > 0.04 * w * d) continue;
+    const cu = (u0 + u1) / 2, cv = (v0 + v1) / 2;
+    return { kind: 'box', cx: cu * ux + cv * vx, cz: cu * uz + cv * vz, w, d, rot: Math.atan2(-uz, ux), h: 0.1, area };
+  }
+  return null;
+}
+const inRect = (q, x, z, m = 0) => { const c = Math.cos(q.rot), s = Math.sin(q.rot), dx = x - q.cx, dz = z - q.cz; return Math.abs(dx * c - dz * s) <= q.w / 2 + m && Math.abs(dx * s + dz * c) <= q.d / 2 + m; };
+function findPads(buckets) {
+  pads.length = 0; const used = new Set(groups.map((G) => G && G.id));
+  for (const [key, list] of Object.entries(buckets)) {
+    if (!PAD_KEYS.has(key)) continue;
+    for (const g of list) {
+      const p = g.attributes.position; if (p.count > 600) continue;
+      let y0 = 1e9, y1 = -1e9; for (let i = 0; i < p.count; i++) { const y = p.getY(i); if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      if (y1 - y0 >= 0.05 || y1 >= 0.3) continue;
+      const q = rectOf(g); if (!q || q.area < 3 || q.area >= 1500) continue;   // under 1500 m2 the land under it is levelled (flat mask), so one anchor height fits
+      const b = bldAt(q.cx, q.cz);
+      if (b) {   // a floor slab inside its building stays with the building
+        const B = colModel[groups[b].cols[0]].orig, [a0, a1, b0, b1] = bounds(B, 1);
+        if ((a1 - a0) * (b1 - b0) >= q.area * 0.9) continue;
+      }
+      let id = `pad:${key}:${Math.round(q.cx)},${Math.round(q.cz)}`; while (used.has(id)) id += '+'; used.add(id);
+      groups.push({ id, anchor: { x: q.cx, z: q.cz }, cols: [], dx: 0, dz: 0, r: 0, s: 1, hide: false, label: key + ' pad', pad: q });
+      g.userData.padG = groups.length - 1; pads.push(groups.length - 1);
+    }
+  }
+}
+/** The smallest pad under a small flat piece (stripes, markings): it moves with that pad. */
+function padAt(x, z, area) {
+  let best = 0, ba = 1e9;
+  for (const gi of pads) { const q = groups[gi].pad; if (q.area <= area || q.area >= ba) continue; if (inRect(q, x, z)) { best = gi; ba = q.area; } }
+  return best;
+}
+/** The live rectangle of a pad group (after editor moves). */
+export function padRect(gi) { const G = groups[gi]; return G && G.pad ? xformCanon(G.pad, G) : null; }
+
 // ---------- world preparation (called by world.js before merging) ----------
 const DECALS = new Set(['shadow', 'shadowR', 'puddle', 'creek', 'graffiti', 'posterCat', 'posterHoa']);
 export const worldInfo = { flatRects: 0, groups: 0, flatGeos: 0, hilly: 0, maxH: 0 };
@@ -338,6 +389,7 @@ export function prepareWorld(buckets, ctx) {
   });
   for (const [i, p] of late) { const g = colModel[p].grp; if (!g) continue; colModel[i].grp = g; groups[g].cols.push(i); }
   hashGroups();
+  findPads(buckets);
   worldInfo.groups = groups.length - 1;
 
   // 2. tag geometry, find flat features
@@ -353,7 +405,7 @@ export function prepareWorld(buckets, ctx) {
       if (flat) {
         g = subdivide(g, 2.9); list[li] = g;
         const [ox, oz] = g.userData.o || [(x0 + x1) / 2, (z0 + z1) / 2];
-        const fg = DECALS.has(key) && key !== 'shadow' && key !== 'shadowR' ? 0 : bldAt(ox, oz);
+        const fg = g.userData.padG || (DECALS.has(key) && key !== 'shadow' && key !== 'shadowR' ? 0 : bldAt(ox, oz) || padAt(ox, oz, (x1 - x0) * (z1 - z0)));
         const q = g.attributes.position, a = new Float32Array(q.count * 3);
         for (let i = 0; i < q.count; i++) { a[i * 3] = fg ? groups[fg].anchor.x : q.getX(i); a[i * 3 + 1] = fg ? groups[fg].anchor.z : q.getZ(i); a[i * 3 + 2] = fg ? -(fg + 1) : -1; }
         g.setAttribute('tanc', new THREE.BufferAttribute(a, 3));

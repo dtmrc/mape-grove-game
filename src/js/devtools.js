@@ -113,7 +113,7 @@ export function makeDev(o) {
   const S = {
     open: false, editing: false, tab: 'view', tool: 'none', sel: null, hoverPt: null,
     brush: { r: 8, s: 0.5 }, prop: 'pine', boxMode: false, snap: 0, snapRoad: false, roadGap: 0.8, colShape: 'box', fromTitle: false, min: false,
-    bp: null, part: -1, lpre: 'bulb', layer: 'dirt', roadType: 'paved', roadW: 10, roadLast: -1, roadMode: 'straight', roadSnap: true, roadTan: null, curveCtl: null, roadQ: null, vtx: -1, drawPts: null,
+    bp: null, part: -1, lpre: 'bulb', layer: 'dirt', roadType: 'paved', roadW: 10, roadLast: -1, roadMode: 'straight', roadSnap: true, roadSw: false, roadTan: null, curveCtl: null, roadQ: null, vtx: -1, drawPts: null,
   };
   const cam = { x: P.x, z: P.z, yaw: Math.PI * 0.75, pitch: 0.75, dist: 45 };
   const props = [];   // placed props: { id, type, x, z, r, s, mesh, col }
@@ -612,7 +612,8 @@ export function makeDev(o) {
     setLines(lightL, P2, C2);
   }
   function selShape(s, P2, C2) {
-    if (s.kind === 'group') for (const i of TER.groups[s.g].cols) { const m = TER.colModel[i]; if (!m.del) shapeLines(TER.liveCanon(m), P2, C2, 0x9fe0ff, 8); }
+    if (s.kind === 'group' && TER.groups[s.g].pad) shapeLines(TER.padRect(s.g), P2, C2, 0x9fe0ff, 8);
+    else if (s.kind === 'group') for (const i of TER.groups[s.g].cols) { const m = TER.colModel[i]; if (!m.del) shapeLines(TER.liveCanon(m), P2, C2, 0x9fe0ff, 8); }
     else if (s.kind === 'col') shapeLines(TER.liveCanon(s.m), P2, C2, 0x9fe0ff, 8);
     else if (s.kind === 'added') shapeLines(s.a.q, P2, C2, 0x9fe0ff, 8);
     else if (s.kind === 'prop') shapeLines(propShape(s.p), P2, C2, 0x9fe0ff, 8);
@@ -626,6 +627,7 @@ export function makeDev(o) {
       if (pt) { const q = partWorld(pt); shapeLines(q, P2, C2, 0xffffff, 99, q.y0); }
     } else if (s) {
       if (s.kind === 'multi' || s.kind === 'sign') for (const it of s.kind === 'multi' ? s.items : [s]) selShape(it, P2, C2);
+      else if (s.kind === 'group' && TER.groups[s.g].pad) shapeLines(TER.padRect(s.g), P2, C2, 0xffffff, 8);
       else if (s.kind === 'group') for (const i of TER.groups[s.g].cols) { const m = TER.colModel[i]; if (!m.del) shapeLines(TER.liveCanon(m), P2, C2, 0xffffff, 8); }
       else if (s.kind === 'col') shapeLines(TER.liveCanon(s.m), P2, C2, 0xffffff, 8);
       else if (s.kind === 'added') shapeLines(s.a.q, P2, C2, 0xffffff, 8);
@@ -725,6 +727,8 @@ export function makeDev(o) {
     if (mode === 'obj') for (const p of props) consider(propShape(p), { kind: 'prop', p });
     if (mode === 'col') for (const a of TER.extraCols) if (!a.prop) consider(a.q, { kind: 'added', a });
     for (const m of TER.colModel) { if (m.del) continue; consider(TER.liveCanon(m), mode === 'obj' && m.grp ? { kind: 'group', g: m.grp } : { kind: 'col', m }); }
+    // pads (lots, slabs, walks) only when nothing else is under the cursor, the smallest one first
+    if (mode === 'obj' && !best) { let ba2 = 1e9; for (const gi of TER.pads) { const q = TER.padRect(gi); if (q && distTo(q, pt.x, pt.z) === 0 && q.w * q.d < ba2) { ba2 = q.w * q.d; best = { kind: 'group', g: gi }; } } }
     return best;
   }
   function selAnchor() {
@@ -835,25 +839,42 @@ export function makeDev(o) {
       const fx = Math.sin(cam.yaw), fz = Math.cos(cam.yaw), rx = fz, rz = -fx, span = Math.max(...ps.map((p) => (p.x - cx) * rx + (p.z - cz) * rz)) - Math.min(...ps.map((p) => (p.x - cx) * rx + (p.z - cz) * rz)) + 2;
       addGroupAt(ps.map((p) => ({ type: p.type, r: p.r, s: p.s || 1, ox: p.x - cx, oz: p.z - cz, ...(p.t ? { t: p.t } : {}) })), cx + rx * span, cz + rz * span); return;
     }
-    const p = ps[0], step = Math.max(S.snap || 0, 1.5 * (p.s || 1));   // one step to the prop's right, so a row grows by repeating Ctrl+D
-    addPropAt(p, p.x + Math.cos(p.r) * step, p.z - Math.sin(p.r) * step);
+    const p = ps[0], step = p.type === 'sidewalk' ? (+p.w || PROPS.sidewalk.surf.w) * (p.s || 1) : Math.max(S.snap || 0, 1.5 * (p.s || 1));   // one step to the prop's right, so a row grows by repeating Ctrl+D
+    let sg = 1;
+    if (p.type === 'sidewalk' && props.some((o) => o !== p && o.type === 'sidewalk' && Math.hypot(o.x - (p.x + Math.cos(p.r) * step), o.z - (p.z - Math.sin(p.r) * step)) < 0.5)) sg = -1;   // that end is taken: grow the other way
+    addPropAt(p, p.x + Math.cos(p.r) * step * sg, p.z - Math.sin(p.r) * step * sg);
   }
   const SNAPS = [0, 0.5, 1, 2];
   function cycleSnap() { S.snap = SNAPS[(SNAPS.indexOf(S.snap) + 1) % SNAPS.length]; toast && toast(S.snap ? `Snap to a ${S.snap} m grid` : 'Grid snap off'); renderPanel(); }
   // Put a prop where it was dragged / placed: on the grid, or lined up along the nearest road's edge facing the road.
   function snapProp(p, x, z) {
     let nx = x, nz = z;
-    if (S.snapRoad && EDGES.length) {
+    const walk = p.type === 'sidewalk';   // sidewalk pieces always snap: onto the road edge, then end to end with other pieces
+    if ((S.snapRoad || walk) && EDGES.length) {
       const nr = RD.nearestRoad(x, z), e = nr && EDGES[nr.k];
-      if (e && nr.d < e.w / 2 + 10) {
-        const d = colDef(p.type), s = p.s || 1, half = d ? (d.kind === 'circle' ? d.r : d.d / 2) * s : 0.4;
+      if (e && nr.d < e.w / 2 + (walk ? 8 : 10)) {
+        const d = colDef(p.type), s = p.s || 1, half = walk ? (+p.d || PROPS.sidewalk.surf.d) / 2 * s : d ? (d.kind === 'circle' ? d.r : d.d / 2) * s : 0.4;
         let ux = x - nr.x, uz = z - nr.z, L = Math.hypot(ux, uz);
         if (L < 1e-3) { const A = NODES[e.a], B = NODES[e.b]; ux = -(B.z - A.z); uz = B.x - A.x; L = Math.hypot(ux, uz) || 1; }
         ux /= L; uz /= L;
-        const off = e.w / 2 + S.roadGap + half;
+        const off = e.w / 2 + (walk ? 0 : S.roadGap) + half;
         nx = nr.x + ux * off; nz = nr.z + uz * off; p.r = Math.atan2(-ux, -uz);
       }
     } else if (S.snap) { nx = Math.round(x / S.snap) * S.snap; nz = Math.round(z / S.snap) * S.snap; }
+    if (walk) {   // end to end: line up with a neighbouring piece facing the same way and close the gap
+      const ax = Math.cos(p.r), az = -Math.sin(p.r), wp = (+p.w || PROPS.sidewalk.surf.w) * (p.s || 1);
+      let best = null, bg = 1.6;
+      for (const q of props) {
+        if (q === p || q.type !== 'sidewalk' || Math.abs(Math.atan2(Math.sin(q.r - p.r), Math.cos(q.r - p.r))) > 0.15) continue;
+        const dx = nx - q.x, dz = nz - q.z, t = dx * ax + dz * az, n = -dx * az + dz * ax, wq = (+q.w || PROPS.sidewalk.surf.w) * (q.s || 1);
+        if (Math.abs(n) >= 1) continue;
+        for (const sg of [-1, 1]) {   // either end of q, unless another piece already sits there
+          const tt = sg * (wp + wq) / 2, gap = Math.abs(t - tt), cx = q.x + ax * tt, cz = q.z + az * tt;
+          if (gap < bg && !props.some((o) => o !== p && o !== q && o.type === 'sidewalk' && Math.hypot(o.x - cx, o.z - cz) < 0.5)) { bg = gap; best = { q, t: tt }; }
+        }
+      }
+      if (best) { p.r = best.q.r; nx = best.q.x + Math.cos(p.r) * best.t; nz = best.q.z - Math.sin(p.r) * best.t; }
+    }
     p.x = nx; p.z = nz; syncProp(p);
   }
   const nudgeable = () => !!S.sel && ['prop', 'group', 'col', 'added', 'light', 'multi', 'sign'].includes(S.sel.kind) && ['objects', 'colliders', 'lights'].includes(S.tab);
@@ -881,7 +902,7 @@ export function makeDev(o) {
   }
   function connect(a, b) {
     if (a === b || EDGES.some((e) => (e.a === a && e.b === b) || (e.a === b && e.b === a))) return;
-    const t = S.roadType; EDGES.push({ a, b, w: S.roadW, t, dirt: t === 'dirt', nt: RD.isPath(t) });
+    const t = S.roadType; EDGES.push({ a, b, w: S.roadW, t, dirt: t === 'dirt', nt: RD.isPath(t), ...(S.roadSw && !RD.isPath(t) ? { sw: true } : {}) });
   }
   function nodeNear(pt, sx, sy) {
     // a road point under the finger (screen space), else within a few metres
@@ -998,7 +1019,7 @@ export function makeDev(o) {
   }
   function upgradeRoad(pt) {
     const nr = RD.nearestRoad(pt.x, pt.z); if (!nr || nr.d > EDGES[nr.k].w / 2 + 1) return;
-    pushUndo(); const e = EDGES[nr.k], t = S.roadType; RD.setType(e, t); e.w = S.roadW; e.nt = RD.isPath(t) ? true : e.nt && !RD.isPath(RD.etype(e));
+    pushUndo(); const e = EDGES[nr.k], t = S.roadType; RD.setType(e, t); e.w = S.roadW; if (S.roadSw && !RD.isPath(t)) e.sw = true; else delete e.sw; e.nt = RD.isPath(t) ? true : e.nt && !RD.isPath(RD.etype(e));
     roadsDone(); renderPanel();
   }
   function finishRoad() {
@@ -1037,7 +1058,7 @@ export function makeDev(o) {
   function levelUnderSel() {
     const s = S.sel; if (!s) return;
     let shapes = [];
-    if (s.kind === 'group') shapes = TER.groups[s.g].cols.map((i) => TER.liveCanon(TER.colModel[i]));
+    if (s.kind === 'group') shapes = TER.groups[s.g].pad ? [TER.padRect(s.g)] : TER.groups[s.g].cols.map((i) => TER.liveCanon(TER.colModel[i]));
     else if (s.kind === 'col') shapes = [TER.liveCanon(s.m)];
     else if (s.kind === 'added') shapes = [s.a.q];
     else if (s.kind === 'prop') shapes = [propShape(s.p)];
@@ -1212,7 +1233,7 @@ export function makeDev(o) {
       if (q.kind === 'circle') { const u = uz(p.r), a0 = Math.atan2(u[0], u[1]), dd = q.r + 1.2; handles.push({ rot: true, x: q.cx + u[0] * dd, y: TER.heightAt(q.cx, q.cz) + 0.4, z: q.cz + u[1] * dd, c: 0xffd040, drag: (e) => { p.r = r0 + Math.atan2(e.pt.x - q.cx, e.pt.z - q.cz) - a0; syncProp(p); TER.applyColliders(); dirtyOverlay(); } }); }
     } else if (sel.kind === 'group') {
       const Q = TER.groups[sel.g], s0 = Q.s || 1, r0 = Q.r, m = TER.colModel[Q.cols[0]];
-      handles = shapeHandles(TER.liveCanon(m), (nq, i) => { if (i.f) Q.s = Math.max(0.2, Math.min(5, s0 * i.f)); if (i.da !== undefined) Q.r = r0 + i.da; TER.applyGroups(); dirtyOverlay(); }, { uniform: true });
+      handles = shapeHandles(Q.pad ? TER.padRect(sel.g) : TER.liveCanon(m), (nq, i) => { if (i.f) Q.s = Math.max(0.2, Math.min(5, s0 * i.f)); if (i.da !== undefined) Q.r = r0 + i.da; TER.applyGroups(); dirtyOverlay(); }, { uniform: true });
     }
   }
   function drawHandles() {
@@ -1381,7 +1402,7 @@ export function makeDev(o) {
       const e = EDGES[S.sel.k], dx = pt.x - drag.last.x, dz = pt.z - drag.last.z;
       if (Math.abs(dx) + Math.abs(dz) > 0.001) { for (const i of [e.a, e.b]) { NODES[i].x += dx; NODES[i].z += dz; } drag.last = pt; drag.moved = true; roadsLive(); }
     }
-    else if (drag.mode === 'move' && pt && S.sel && S.sel.kind === 'prop' && (S.snap || S.snapRoad)) {
+    else if (drag.mode === 'move' && pt && S.sel && S.sel.kind === 'prop' && (S.snap || S.snapRoad || S.sel.p.type === 'sidewalk')) {
       const p = S.sel.p; drag.raw ||= { x: p.x, z: p.z };
       const dx = pt.x - drag.last.x, dz = pt.z - drag.last.z;
       if (Math.abs(dx) + Math.abs(dz) > 0.001) { drag.raw.x += dx; drag.raw.z += dz; drag.last = pt; drag.moved = true; snapProp(p, drag.raw.x, drag.raw.z); TER.applyColliders(); dirtyOverlay(); }
@@ -1575,7 +1596,7 @@ export function makeDev(o) {
     const sel = S.sel; if (!sel) return '';
     const a = selAnchor();
     let h = `<h4>Selected</h4><div class="stat">${esc(selName())}\nat ${a.x.toFixed(1)}, ${a.z.toFixed(1)} · ground ${TER.heightAt(a.x, a.z).toFixed(2)} m</div>`;
-    if (sel.kind === 'group') { const Q = TER.groups[sel.g]; h += `<div class="grid2" style="margin-top:4px">${num('gs', 'size×', Q.s || 1, 0.05)}${num('gr', 'turn°', Q.r * 180 / Math.PI, 1)}</div><div class="stat muted">moved ${Q.dx.toFixed(1)}, ${Q.dz.toFixed(1)} · ${Q.cols.length} collider(s)</div>`; }
+    if (sel.kind === 'group') { const Q = TER.groups[sel.g]; h += `<div class="grid2" style="margin-top:4px">${num('gs', 'size×', Q.s || 1, 0.05)}${num('gr', 'turn°', Q.r * 180 / Math.PI, 1)}</div><div class="stat muted">moved ${Q.dx.toFixed(1)}, ${Q.dz.toFixed(1)} · ${Q.pad ? `${(Q.pad.w * (Q.s || 1)).toFixed(1)} x ${(Q.pad.d * (Q.s || 1)).toFixed(1)} m pad. Remove hides it, then place a Pad from Objects > Place > Surfaces to put a new one in` : Q.cols.length + " collider(s)"}</div>`; }
     const q = sel.kind === 'col' ? TER.liveCanon(sel.m) : sel.kind === 'added' ? sel.a.q : null;
     if (q) h += `<div class="grid2" style="margin-top:4px">${num('cx', 'x', q.cx)}${num('cz', 'z', q.cz)}${q.kind === 'circle' ? num('r', 'radius', q.r) : q.kind === 'poly' ? '' : num('w', 'width', q.w) + num('d', 'depth', q.d)}${num('h', 'height', q.h)}${q.kind !== 'circle' ? num('rot', 'turn°', (q.rot || 0) * 180 / Math.PI, 1) : ''}</div>`;
     if (q && q.kind === 'poly') h += `<div class="muted">${q.pts.length} corners. Drag a corner to move it, drag a small dot between corners to add one.</div><div class="row"><button data-a="delvtx" ${S.vtx >= 0 && S.vtx < q.pts.length && q.pts.length > 3 ? '' : 'disabled'}>Remove ${S.vtx >= 0 && S.vtx < q.pts.length ? 'corner ' + (S.vtx + 1) : 'corner (pick one)'}</button></div>`;
@@ -1589,11 +1610,13 @@ export function makeDev(o) {
     if (sd) {
       const p = sel.p, ty = p.type, k = p.k || sd.k;
       if (ty !== 'wallsign') {
-        const opts = ty === 'patch' ? [...new Set([...MATS, 'crosswalk', 'puddle'])].filter((m) => WM[m]).map((m) => [m, m]).concat(gen ? gen.texKeys().map((m) => [m, 'Claude: ' + m]) : [])
+        const opts = ty === 'patch' ? [...new Set([...MATS, 'ms_walk', 'rd_lot', 'ms_trim', 'crosswalk', 'puddle'])].filter((m) => WM[m]).map((m) => [m, m]).concat(gen ? gen.texKeys().map((m) => [m, 'Claude: ' + m]) : [])
           : Object.entries(DECALS).concat(['graffiti', 'posterCat', 'posterHoa'].filter((m) => WM[m]).map((m) => [m, m])).concat(gen ? gen.sprites().map(([id, n]) => ['sp:' + id, 'Claude sprite: ' + n]).concat(gen.texKeys().map((m) => [m, 'Claude texture: ' + m])) : []);
         h += `<label>${ty === 'patch' ? 'Texture' : 'Picture'} <select data-sk>${opts.map(([v, l]) => `<option value="${esc(v)}" ${v === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`;
       } else h += `<div class="grid2"><span>background</span><input type="color" data-sbg value="${esc(p.bg || sd.bg)}"><span>letters</span><input type="color" data-sfg value="${esc(p.fg || sd.fg)}"></div>`;
-      h += `<div class="grid2">${num('sw', 'width', +p.w || sd.w, 0.1)}${num('sd', ty === 'patch' || (ty === 'decal' && !p.wall) ? 'length' : 'height', +p.d || sd.d, 0.1)}${num('sy', ty === 'patch' || (ty === 'decal' && !p.wall) ? 'lift' : 'up', p.y !== undefined ? +p.y : ty === 'decal' && p.wall ? 1.5 : sd.y, ty === 'patch' || (ty === 'decal' && !p.wall) ? 0.01 : 0.1)}</div>
+      const flatT = ty === 'patch' || ty === 'sidewalk' || (ty === 'decal' && !p.wall);
+      h += `<div class="grid2">${num('sw', ty === 'sidewalk' ? 'length' : 'width', +p.w || sd.w, 0.1)}${num('sd', ty === 'sidewalk' ? 'width' : flatT ? 'length' : 'height', +p.d || sd.d, 0.1)}${num('sy', flatT ? 'lift' : 'up', p.y !== undefined ? +p.y : ty === 'decal' && p.wall ? 1.5 : sd.y, flatT ? 0.01 : 0.1)}</div>
+        ${ty === 'sidewalk' ? '<div class="muted">Drag it near a road: the kerb snaps to the road edge, and pieces snap end to end. Ctrl+D lays the next piece.</div>' : ''}
         ${ty === 'decal' ? `<label><input type="checkbox" data-swall ${p.wall ? 'checked' : ''}>On a wall (stands up, faces its front)</label>` : ''}`;
     }
     if (sel.kind === 'multi') h += `<div class="muted">Drag any of them to move them all. Arrows nudge, Q/E turn the group. Shift+click adds or drops one.</div>${selProps().length ? '<div class="row"><button data-a="copy">Copy</button><button data-a="dup">Duplicate</button></div>' : ''}`;
@@ -1644,7 +1667,8 @@ export function makeDev(o) {
     if (t === 'roads') {
       let h = `<div class="row">${[['select', 'Select / move'], ['draw', 'Draw'], ['upgrade', 'Upgrade'], ['bulldoze', 'Bulldoze']].map(([k, l]) => `<button data-t="${k}" class="${S.tool === k ? 'on' : ''}${k === 'bulldoze' ? ' warn' : ''}">${l}</button>`).join('')}</div>`;
       const typeRow = `<div class="row">${RTYPES.map(([k, l]) => `<button data-rt="${k}" class="${S.roadType === k ? 'on' : ''}">${l}</button>`).join('')}</div>
-        <label>Width <input type="range" min="1" max="24" step="0.5" data-rw value="${S.roadW}"><span>${S.roadW} m</span></label>`;
+        <label>Width <input type="range" min="1" max="24" step="0.5" data-rw value="${S.roadW}"><span>${S.roadW} m</span></label>
+        ${RD.isPath(S.roadType) ? '' : `<label><input type="checkbox" data-rsw ${S.roadSw ? 'checked' : ''}>Sidewalks both sides</label>`}`;
       if (S.tool === 'draw') h += `<h4>Shape</h4><div class="row">${[['straight', 'Straight'], ['curve', 'Curve'], ['free', 'Freeform']].map(([k, l]) => `<button data-rm="${k}" class="${S.roadMode === k ? 'on' : ''}">${l}</button>`).join('')}<button data-a="rsnap" class="${S.roadSnap ? 'on' : ''}">Snap ${S.roadSnap ? 'on' : 'off'}</button></div>
         <h4>Road</h4>${typeRow}
         <div class="muted">${S.roadLast < 0 ? 'Click open ground, a road or a road point to start.' : S.roadMode === 'curve' && !S.curveCtl ? 'Click where the curve bends.' : 'Click to lay road. Ending on a road or point joins it and stops. Click the white point, Done or Enter to stop.'}
@@ -1659,7 +1683,7 @@ export function makeDev(o) {
         h += `<h4>Road</h4><div class="stat">${({ hwy: 'Highway', dirt: 'Dirt road', paved: 'Paved road', path: 'Trail', walk: 'Walkway' })[T]} · ${L.toFixed(0)} m long</div>
           <div class="row">${RTYPES.map(([k, l]) => `<button data-et="${k}" class="${T === k ? 'on' : ''}">${l}</button>`).join('')}</div>
           <div class="grid2">${num('rw', 'width', e.w, 0.5)}</div>
-          ${RD.isPath(T) ? '' : `<label><input type="checkbox" data-ent ${e.nt ? '' : 'checked'}>Traffic drives here</label>`}
+          ${RD.isPath(T) ? '' : `<label><input type="checkbox" data-ent ${e.nt ? '' : 'checked'}>Traffic drives here</label><label><input type="checkbox" data-esw ${e.sw ? 'checked' : ''}>Sidewalks both sides</label>`}
           <div class="row"><button data-a="splitroad">Add a bend point</button><button class="warn" data-a="delroad">Delete road</button><button data-a="desel">Deselect</button></div>`;
       } else if (s && s.kind === 'node' && NODES[s.i]) {
         const n = NODES[s.i], d = deg(s.i);
@@ -1799,6 +1823,8 @@ export function makeDev(o) {
       if (d.f) { const v = parseFloat(t.value); if (isFinite(v)) L[d.f === 'lx' ? 'x' : d.f === 'lz' ? 'z' : 'y'] = d.f === 'ly' ? Math.max(0.2, v) : v; }
       syncLight(L); lightsChanged(); markDirty('e'); dirtyOverlay(); renderPanel(); return;
     }
+    if (d.esw !== undefined && S.sel && S.sel.kind === 'edge') { pushUndo(); if (t.checked) EDGES[S.sel.k].sw = true; else delete EDGES[S.sel.k].sw; roadsDone(); renderPanel(); return; }
+    if (d.rsw !== undefined) { S.roadSw = t.checked; renderPanel(); return; }
     if (d.ent !== undefined && S.sel && S.sel.kind === 'edge') { pushUndo(); EDGES[S.sel.k].nt = !t.checked; roadsDone(); renderPanel(); return; }
     if (d.nb !== undefined && S.sel && S.sel.kind === 'node') { pushUndo(); NODES[S.sel.i].bulb = t.checked ? 9 : 0; roadsDone(); renderPanel(); return; }
     if (d.ncw !== undefined && S.sel && S.sel.kind === 'node') { pushUndo(); NODES[S.sel.i].cw = t.checked; roadsDone(); renderPanel(); return; }
@@ -1829,7 +1855,7 @@ export function makeDev(o) {
       if (d.f === 'sw' && isFinite(v)) p.w = Math.max(0.1, Math.min(80, v));
       if (d.f === 'sd' && isFinite(v)) p.d = Math.max(0.1, Math.min(80, v));
       if (d.f === 'sy' && isFinite(v)) p.y = Math.max(-1, Math.min(30, v));
-      rebuildPropMesh(p); markDirty('e'); dirtyOverlay(); renderPanel(); return;
+      rebuildPropMesh(p); if (p.type === 'sidewalk') snapProp(p, p.x, p.z); markDirty('e'); dirtyOverlay(); renderPanel(); return;
     }
     if (d.f === 'rgap') { S.roadGap = Math.max(0, Math.min(6, parseFloat(t.value) || 0)); renderPanel(); return; }
     if (gen && S.tab === 'gen' && gen.change(t, d)) return;

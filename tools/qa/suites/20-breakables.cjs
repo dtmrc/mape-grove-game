@@ -7,7 +7,8 @@ module.exports = {
     const info = await S.js(() => {
       const T = window.__dev.TER, pick = {};
       for (let g = 1; g < T.groups.length; g++) {
-        const G = T.groups[g], o = T.colModel[G.cols[0]].orig; if (!o.brk) continue;
+        const G = T.groups[g]; if (!G.cols.length) continue;   // ground pads (2026-12-20) have no colliders
+        const o = T.colModel[G.cols[0]].orig; if (!o.brk) continue;
         const k = o.brk === 'fence' ? 'fence:' + o.fk : o.brk;
         if (!pick[k]) pick[k] = { g, seg: o.seg, cx: o.cx, cz: o.cz, x0: o.x0, x1: o.x1, z0: o.z0, z1: o.z1 };
       }

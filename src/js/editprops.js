@@ -32,7 +32,8 @@ export const MORE_PROPS = {
   hedge: { label: 'Hedge (3 m)', cat: 'Fences', col: { kind: 'box', w: 3, d: 0.9, h: 1.2 } },
   smalltree: { label: 'Small tree', cat: 'Nature', col: { kind: 'circle', r: 0.25, h: 4 } },
   // surfaces (diet, 2026-12-19: "select, edit, and make ground textures, signs, decals"): sized in the inspector
-  patch: { label: 'Ground texture', cat: 'Surfaces', col: null, surf: { k: 'sidewalk', w: 4, d: 4, y: 0.07 } },
+  patch: { label: 'Pad / ground texture', cat: 'Surfaces', col: null, surf: { k: 'sidewalk', w: 4, d: 4, y: 0.07 } },
+  sidewalk: { label: 'Sidewalk (snaps to roads)', cat: 'Surfaces', col: null, surf: { k: 'ms_walk', w: 6, d: 2.4, y: 0.1 } },
   decal: { label: 'Decal', cat: 'Surfaces', col: null, surf: { k: 'dc:oil', w: 1.6, d: 1.6, y: 0.08 } },
   wallsign: { label: 'Sign board', cat: 'Signs', col: null, text: 'OPEN', surf: { w: 2.4, d: 0.6, y: 2.6, bg: '#1f3a6a', fg: '#ffffff' } },
 };
@@ -108,6 +109,14 @@ export function buildSurface(type, g, p, ctx) {
     for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * w * ts, uv.getY(i) * d * ts);
     const c = new Float32Array(geo.attributes.position.count * 3).fill(1); geo.setAttribute('color', new THREE.BufferAttribute(c, 3));
     const m = new THREE.Mesh(geo, ctx.clean(k)); m.position.y = y; g.add(m); return true;
+  }
+  if (type === 'sidewalk') {   // paving with a kerb on its front (+z, the road side); the editor snaps it to road edges and to other pieces
+    const colr = (geo, c) => { const C = new THREE.Color(c), n = geo.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) { a[i * 3] = C.r; a[i * 3 + 1] = C.g; a[i * 3 + 2] = C.b; } geo.setAttribute('color', new THREE.BufferAttribute(a, 3)); return geo; };
+    const wd = d - 0.22, geo = new THREE.PlaneGeometry(w, wd).rotateX(-Math.PI / 2), uv = geo.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * w / 2, uv.getY(i) * wd / 2);
+    const m = new THREE.Mesh(colr(geo, 0xffffff), ctx.clean(k)); m.position.set(0, y, -0.11); g.add(m);
+    const kb = colr(new THREE.BoxGeometry(w, 0.12, 0.22), 0xb0aca4), km = new THREE.Mesh(kb, ctx.clean('ms_trim')); km.position.set(0, 0.06, d / 2 - 0.11); g.add(km);
+    return true;
   }
   if (type === 'decal') {
     let mat = null;
