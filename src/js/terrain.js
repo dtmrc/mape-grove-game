@@ -317,6 +317,22 @@ function rectOf(g) {   // an oriented rectangle that the triangles fill exactly,
   }
   return null;
 }
+/** Any other flat shape (a triangular plaza, an L-shaped walk): its outline as a convex polygon. */
+function hullOf(g) {
+  const p = g.attributes.position, n = p.count; if (n < 3 || n > 600) return null;
+  let area = 0;
+  for (let i = 0; i + 2 < n; i += 3) area += Math.abs((p.getX(i + 1) - p.getX(i)) * (p.getZ(i + 2) - p.getZ(i)) - (p.getX(i + 2) - p.getX(i)) * (p.getZ(i + 1) - p.getZ(i))) / 2;
+  const P = []; for (let i = 0; i < n; i++) P.push([Math.round(p.getX(i) * 100) / 100, Math.round(p.getZ(i) * 100) / 100]);
+  P.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]), lo = [], up = [];
+  for (const q of P) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop(); lo.push(q); }
+  for (let i = P.length - 1; i >= 0; i--) { const q = P[i]; while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], q) <= 0) up.pop(); up.push(q); }
+  const H = lo.slice(0, -1).concat(up.slice(0, -1)); if (H.length < 3) return null;
+  let ha = 0; for (let i = 0, j = H.length - 1; i < H.length; j = i++) ha += (H[j][0] * H[i][1] - H[i][0] * H[j][1]) / 2;
+  if (Math.abs(Math.abs(ha) - area) > 0.08 * area) return null;   // not convex (an L or a ring): leave it alone
+  const q = polyFromWorld(H, 0.1); q.area = area; return q;
+}
+const inPad = (q, x, z) => (q.kind === 'poly' ? polyDist(polyEngine(q).poly, x, z) === 0 : inRect(q, x, z));
 const inRect = (q, x, z, m = 0) => { const c = Math.cos(q.rot), s = Math.sin(q.rot), dx = x - q.cx, dz = z - q.cz; return Math.abs(dx * c - dz * s) <= q.w / 2 + m && Math.abs(dx * s + dz * c) <= q.d / 2 + m; };
 function findPads(buckets) {
   pads.length = 0; const used = new Set(groups.map((G) => G && G.id));
@@ -326,7 +342,7 @@ function findPads(buckets) {
       const p = g.attributes.position; if (p.count > 600) continue;
       let y0 = 1e9, y1 = -1e9; for (let i = 0; i < p.count; i++) { const y = p.getY(i); if (y < y0) y0 = y; if (y > y1) y1 = y; }
       if (y1 - y0 >= 0.05 || y1 >= 0.3) continue;
-      const q = rectOf(g); if (!q || q.area < 3 || q.area >= 1500) continue;   // under 1500 m2 the land under it is levelled (flat mask), so one anchor height fits
+      const q = rectOf(g) || hullOf(g); if (!q || q.area < 3 || q.area >= 1500) continue;   // under 1500 m2 the land under it is levelled (flat mask), so one anchor height fits
       const b = bldAt(q.cx, q.cz);
       if (b) {   // a floor slab inside its building stays with the building
         const B = colModel[groups[b].cols[0]].orig, [a0, a1, b0, b1] = bounds(B, 1);
@@ -341,7 +357,7 @@ function findPads(buckets) {
 /** The smallest pad under a small flat piece (stripes, markings): it moves with that pad. */
 function padAt(x, z, area) {
   let best = 0, ba = 1e9;
-  for (const gi of pads) { const q = groups[gi].pad; if (q.area <= area || q.area >= ba) continue; if (inRect(q, x, z)) { best = gi; ba = q.area; } }
+  for (const gi of pads) { const q = groups[gi].pad; if (q.area <= area || q.area >= ba) continue; if (inPad(q, x, z)) { best = gi; ba = q.area; } }
   return best;
 }
 /** The live rectangle of a pad group (after editor moves). */

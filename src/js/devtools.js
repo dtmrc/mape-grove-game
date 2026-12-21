@@ -728,7 +728,7 @@ export function makeDev(o) {
     if (mode === 'col') for (const a of TER.extraCols) if (!a.prop) consider(a.q, { kind: 'added', a });
     for (const m of TER.colModel) { if (m.del) continue; consider(TER.liveCanon(m), mode === 'obj' && m.grp ? { kind: 'group', g: m.grp } : { kind: 'col', m }); }
     // pads (lots, slabs, walks) only when nothing else is under the cursor, the smallest one first
-    if (mode === 'obj' && !best) { let ba2 = 1e9; for (const gi of TER.pads) { const q = TER.padRect(gi); if (q && distTo(q, pt.x, pt.z) === 0 && q.w * q.d < ba2) { ba2 = q.w * q.d; best = { kind: 'group', g: gi }; } } }
+    if (mode === 'obj' && !best) { let ba2 = 1e9; for (const gi of TER.pads) { const q = TER.padRect(gi); if (q && distTo(q, pt.x, pt.z) === 0 && TER.groups[gi].pad.area < ba2) { ba2 = TER.groups[gi].pad.area; best = { kind: 'group', g: gi }; } } }
     return best;
   }
   function selAnchor() {
@@ -1233,7 +1233,12 @@ export function makeDev(o) {
       if (q.kind === 'circle') { const u = uz(p.r), a0 = Math.atan2(u[0], u[1]), dd = q.r + 1.2; handles.push({ rot: true, x: q.cx + u[0] * dd, y: TER.heightAt(q.cx, q.cz) + 0.4, z: q.cz + u[1] * dd, c: 0xffd040, drag: (e) => { p.r = r0 + Math.atan2(e.pt.x - q.cx, e.pt.z - q.cz) - a0; syncProp(p); TER.applyColliders(); dirtyOverlay(); } }); }
     } else if (sel.kind === 'group') {
       const Q = TER.groups[sel.g], s0 = Q.s || 1, r0 = Q.r, m = TER.colModel[Q.cols[0]];
-      handles = shapeHandles(Q.pad ? TER.padRect(sel.g) : TER.liveCanon(m), (nq, i) => { if (i.f) Q.s = Math.max(0.2, Math.min(5, s0 * i.f)); if (i.da !== undefined) Q.r = r0 + i.da; TER.applyGroups(); dirtyOverlay(); }, { uniform: true });
+      let hq = Q.pad ? TER.padRect(sel.g) : TER.liveCanon(m);
+      if (hq.kind === 'poly') {   // a shaped pad: size / turn handles on the box around it (its corners are not editable)
+        let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const [x, z] of hq.pts) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+        hq = { kind: 'box', cx: hq.cx, cz: hq.cz, w: x1 - x0, d: z1 - z0, rot: hq.rot || 0, h: 0.1 };
+      }
+      handles = shapeHandles(hq, (nq, i) => { if (i.f) Q.s = Math.max(0.2, Math.min(5, s0 * i.f)); if (i.da !== undefined) Q.r = r0 + i.da; TER.applyGroups(); dirtyOverlay(); }, { uniform: true });
     }
   }
   function drawHandles() {
@@ -1596,7 +1601,7 @@ export function makeDev(o) {
     const sel = S.sel; if (!sel) return '';
     const a = selAnchor();
     let h = `<h4>Selected</h4><div class="stat">${esc(selName())}\nat ${a.x.toFixed(1)}, ${a.z.toFixed(1)} · ground ${TER.heightAt(a.x, a.z).toFixed(2)} m</div>`;
-    if (sel.kind === 'group') { const Q = TER.groups[sel.g]; h += `<div class="grid2" style="margin-top:4px">${num('gs', 'size×', Q.s || 1, 0.05)}${num('gr', 'turn°', Q.r * 180 / Math.PI, 1)}</div><div class="stat muted">moved ${Q.dx.toFixed(1)}, ${Q.dz.toFixed(1)} · ${Q.pad ? `${(Q.pad.w * (Q.s || 1)).toFixed(1)} x ${(Q.pad.d * (Q.s || 1)).toFixed(1)} m pad. Remove hides it, then place a Pad from Objects > Place > Surfaces to put a new one in` : Q.cols.length + " collider(s)"}</div>`; }
+    if (sel.kind === 'group') { const Q = TER.groups[sel.g]; h += `<div class="grid2" style="margin-top:4px">${num('gs', 'size×', Q.s || 1, 0.05)}${num('gr', 'turn°', Q.r * 180 / Math.PI, 1)}</div><div class="stat muted">moved ${Q.dx.toFixed(1)}, ${Q.dz.toFixed(1)} · ${Q.pad ? `${Q.pad.kind === 'poly' ? Math.round(Q.pad.area * (Q.s || 1) ** 2) + ' m²' : (Q.pad.w * (Q.s || 1)).toFixed(1) + ' x ' + (Q.pad.d * (Q.s || 1)).toFixed(1) + ' m'} pad. Remove hides it, then place a Pad from Objects > Place > Surfaces to put a new one in` : Q.cols.length + " collider(s)"}</div>`; }
     const q = sel.kind === 'col' ? TER.liveCanon(sel.m) : sel.kind === 'added' ? sel.a.q : null;
     if (q) h += `<div class="grid2" style="margin-top:4px">${num('cx', 'x', q.cx)}${num('cz', 'z', q.cz)}${q.kind === 'circle' ? num('r', 'radius', q.r) : q.kind === 'poly' ? '' : num('w', 'width', q.w) + num('d', 'depth', q.d)}${num('h', 'height', q.h)}${q.kind !== 'circle' ? num('rot', 'turn°', (q.rot || 0) * 180 / Math.PI, 1) : ''}</div>`;
     if (q && q.kind === 'poly') h += `<div class="muted">${q.pts.length} corners. Drag a corner to move it, drag a small dot between corners to add one.</div><div class="row"><button data-a="delvtx" ${S.vtx >= 0 && S.vtx < q.pts.length && q.pts.length > 3 ? '' : 'disabled'}>Remove ${S.vtx >= 0 && S.vtx < q.pts.length ? 'corner ' + (S.vtx + 1) : 'corner (pick one)'}</button></div>`;
