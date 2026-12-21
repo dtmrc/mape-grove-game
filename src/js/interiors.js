@@ -196,8 +196,7 @@ export function makeInteriors(ctx) {
     let x = b.x, z = b.z, yaw = b.yaw, ok = true;
     const Gp = e.g ? TER.groups[e.g] : null;
     if (Gp) {
-      const k = Gp.s || 1, cs = Math.cos(Gp.r), sn = Math.sin(Gp.r), rx = (b.x - Gp.anchor.x) * k, rz = (b.z - Gp.anchor.z) * k;
-      x = Gp.anchor.x + rx * cs + rz * sn + Gp.dx; z = Gp.anchor.z - rx * sn + rz * cs + Gp.dz; yaw = b.yaw + Gp.r;
+      [x, z] = TER.groupPt(Gp, b.x, b.z); yaw = b.yaw + Gp.r;
       if (Gp.hide) ok = false;
     }
     if ((rooms[e.id] && rooms[e.id].broken) || closed.has(e.id)) ok = false;

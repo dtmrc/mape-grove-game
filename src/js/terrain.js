@@ -108,11 +108,15 @@ const GW = 256, GH = 16;                                     // up to 4096 group
 const grpData = new Float32Array(GW * GH * 4);
 export const groupTex = new THREE.DataTexture(grpData, GW, GH, THREE.RGBAFormat, THREE.FloatType);
 groupTex.minFilter = groupTex.magFilter = THREE.NearestFilter; groupTex.needsUpdate = true;
-const U = { uTerH: { value: heightTex }, uTerG: { value: groupTex }, uTerP: { value: new THREE.Vector4(TX0, TZ0, 1 / TCELL, TN) } };
+// per-group stretch along one pair of axes (editor side handles, diet 2026-12-21): sx, sz, cos sa, sin sa
+const grpData2 = new Float32Array(GW * GH * 4); for (let i = 0; i < GW * GH; i++) { grpData2[i * 4] = 1; grpData2[i * 4 + 1] = 1; grpData2[i * 4 + 2] = 1; }
+export const groupTex2 = new THREE.DataTexture(grpData2, GW, GH, THREE.RGBAFormat, THREE.FloatType);
+groupTex2.minFilter = groupTex2.magFilter = THREE.NearestFilter; groupTex2.needsUpdate = true;
+const U = { uTerH: { value: heightTex }, uTerG: { value: groupTex }, uTerG2: { value: groupTex2 }, uTerP: { value: new THREE.Vector4(TX0, TZ0, 1 / TCELL, TN) } };
 
 const GLSL_HEAD = /* glsl */`
 attribute vec3 tanc;
-uniform sampler2D uTerH; uniform sampler2D uTerG; uniform vec4 uTerP;
+uniform sampler2D uTerH; uniform sampler2D uTerG; uniform sampler2D uTerG2; uniform vec4 uTerP;
 float terH(vec2 p) {
   vec2 g = clamp((p - uTerP.xy) * uTerP.z, vec2(0.0), vec2(uTerP.w - 1.001));
   ivec2 i = ivec2(floor(g)); vec2 f = g - vec2(i);
@@ -121,6 +125,12 @@ float terH(vec2 p) {
   return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
 }
 vec4 terG() { int gi = tanc.z < -1.5 ? int(-tanc.z - 0.5) : int(tanc.z + 0.5); return gi > 0 ? texelFetch(uTerG, ivec2(gi % ${GW}, gi / ${GW}), 0) : vec4(0.0); }
+vec2 terS(vec2 rel) {   // the group's stretch (1, 1 = none)
+  int gi = tanc.z < -1.5 ? int(-tanc.z - 0.5) : int(tanc.z + 0.5); vec4 t = texelFetch(uTerG2, ivec2(gi % ${GW}, gi / ${GW}), 0);
+  if (gi <= 0 || (t.x == 1.0 && t.y == 1.0)) return rel;
+  vec2 u = vec2(t.z, -t.w), v = vec2(t.w, t.z);
+  return u * dot(rel, u) * t.x + v * dot(rel, v) * t.y;
+}
 `;
 const GLSL_NORMAL = /* glsl */`
 #include <beginnormal_vertex>
@@ -136,7 +146,7 @@ const GLSL_POS = /* glsl */`
 if (tanc.z < -1.5) {   // flat piece of a movable group: move with it, drape on the ground
   vec4 tg = terG(); float tc = cos(tg.z), ts = sin(tg.z);
   float tsc = tg.w > 0.0 ? tg.w : 1.0;
-  vec2 rel = (transformed.xz - tanc.xy) * tsc;
+  vec2 rel = terS(transformed.xz - tanc.xy) * tsc;
   transformed.xz = tanc.xy + vec2(rel.x * tc + rel.y * ts, -rel.x * ts + rel.y * tc) + tg.xy;
   transformed.y = transformed.y * tsc + terH(transformed.xz);
   if (tg.w < 0.0) transformed = vec3(tanc.x, -500.0, tanc.y);
@@ -144,7 +154,7 @@ if (tanc.z < -1.5) {   // flat piece of a movable group: move with it, drape on 
 else if (tanc.z > 0.5) {
   vec4 tg = terG(); float tc = cos(tg.z), ts = sin(tg.z);
   float tsc = tg.w > 0.0 ? tg.w : 1.0;
-  vec2 rel = (transformed.xz - tanc.xy) * tsc;
+  vec2 rel = terS(transformed.xz - tanc.xy) * tsc;
   transformed.xz = tanc.xy + vec2(rel.x * tc + rel.y * ts, -rel.x * ts + rel.y * tc) + tg.xy;
   transformed.y = transformed.y * tsc + terH(tanc.xy + tg.xy);
   if (tg.w < 0.0) transformed = vec3(tanc.x, -500.0, tanc.y);
@@ -163,7 +173,7 @@ export function patchMaterial(m) {
     if (sh.vertexShader.includes('#include <beginnormal_vertex>')) sh.vertexShader = sh.vertexShader.replace('#include <beginnormal_vertex>', GLSL_NORMAL);
   };
   const key = m.customProgramCacheKey ? m.customProgramCacheKey.bind(m) : () => '';
-  m.customProgramCacheKey = () => key() + '|terrain1';
+  m.customProgramCacheKey = () => key() + '|terrain2';
   m.needsUpdate = true;
   return m;
 }
@@ -231,12 +241,50 @@ export function toEngine(q, flags = {}) {
 /** Apply a group transform to a canonical shape (rotate about the anchor, then move). */
 const sc = (G) => (G && G.s ? G.s : 1);
 const scaleQ = (q, k) => { const o = { ...q }; for (const f of ['w', 'd', 'r', 'h']) if (o[f] !== undefined) o[f] *= k; if (o.pts) o.pts = o.pts.map(([x, z]) => [x * k, z * k]); return o; };
+const stretched = (G) => !!G && ((G.sx || 1) !== 1 || (G.sz || 1) !== 1);
+function stretchRel(G, rx, rz, inv) {   // rel to the anchor, before the group's turn; stretch along (sa) axes
+  if (!stretched(G)) return [rx, rz];
+  const a = G.sa || 0, ux = Math.cos(a), uz = -Math.sin(a), vx = Math.sin(a), vz = Math.cos(a);
+  const sx = inv ? 1 / (G.sx || 1) : G.sx || 1, sz = inv ? 1 / (G.sz || 1) : G.sz || 1;
+  const p = (rx * ux + rz * uz) * sx, w = (rx * vx + rz * vz) * sz;
+  return [ux * p + vx * w, uz * p + vz * w];
+}
+/** Where a world point of a movable group is now (stretch, size, turn, move), and the way back. */
+export function groupPt(G, x, z) {
+  if (!G) return [x, z];
+  const k = sc(G), c = Math.cos(G.r), s = Math.sin(G.r); let [rx, rz] = stretchRel(G, x - G.anchor.x, z - G.anchor.z); rx *= k; rz *= k;
+  return [G.anchor.x + rx * c + rz * s + G.dx, G.anchor.z - rx * s + rz * c + G.dz];
+}
+export function groupPtInv(G, x, z) {
+  if (!G) return [x, z];
+  const k = sc(G), c = Math.cos(-G.r), s = Math.sin(-G.r), ax = x - G.dx - G.anchor.x, az = z - G.dz - G.anchor.z;
+  const [rx, rz] = stretchRel(G, (ax * c + az * s) / k, (-ax * s + az * c) / k, true);
+  return [G.anchor.x + rx, G.anchor.z + rz];
+}
+function xformStretched(q, G, inv) {
+  const f = inv ? groupPtInv : groupPt, k = inv ? 1 / sc(G) : sc(G), dr = inv ? -G.r : G.r, [cx, cz] = f(G, q.cx, q.cz);
+  const sx = G.sx || 1, sz = G.sz || 1, e = inv ? -1 : 1;
+  if (q.kind === 'circle') return { ...q, cx, cz, r: q.r * k * Math.sqrt(sx * sz) ** e, h: q.h !== undefined ? q.h * k : q.h };
+  if (q.kind === 'box') {
+    const rel = (q.rot || 0) - (inv ? G.r : 0) - (G.sa || 0), cs = Math.abs(Math.cos(rel)), sn = Math.abs(Math.sin(rel));
+    if (cs > 0.999 || sn > 0.999) {
+      const fw = (cs > 0.999 ? sx : sz) ** e, fd = (cs > 0.999 ? sz : sx) ** e;
+      return { ...q, cx, cz, w: q.w * fw * k, d: q.d * fd * k, h: q.h !== undefined ? q.h * k : q.h, rot: (q.rot || 0) + dr };
+    }
+  }
+  const P = polyEngine(q.kind === 'box' ? boxToPoly(q) : q).poly.map(([x, z]) => f(G, x, z)), o = { ...q, ...polyFromWorld(P, q.h !== undefined ? q.h * k : 3) };
+  delete o.w; delete o.d; if (q.area) o.area = q.area * k * k * (sx * sz) ** e;
+  return o;
+}
+const boxToPoly = (q) => { const hw = q.w / 2, hd = q.d / 2; return { kind: 'poly', cx: q.cx, cz: q.cz, rot: q.rot || 0, pts: [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]], h: q.h }; };
 export function xformCanon(q, G) {
+  if (stretched(G)) return xformStretched(q, G, false);
   if (!G || (!G.dx && !G.dz && !G.r && sc(G) === 1)) return { ...q };
   const k = sc(G), c = Math.cos(G.r), s = Math.sin(G.r), rx = (q.cx - G.anchor.x) * k, rz = (q.cz - G.anchor.z) * k;
   return { ...scaleQ(q, k), cx: G.anchor.x + rx * c + rz * s + G.dx, cz: G.anchor.z - rx * s + rz * c + G.dz, rot: (q.rot || 0) + (q.kind !== 'circle' ? G.r : 0) };
 }
 export function unxformCanon(q, G) {
+  if (stretched(G)) return xformStretched(q, G, true);
   if (!G || (!G.dx && !G.dz && !G.r && sc(G) === 1)) return { ...q };
   const k = sc(G), c = Math.cos(-G.r), s = Math.sin(-G.r), rx = q.cx - G.dx - G.anchor.x, rz = q.cz - G.dz - G.anchor.z;
   return { ...scaleQ(q, 1 / k), cx: G.anchor.x + (rx * c + rz * s) / k, cz: G.anchor.z + (-rx * s + rz * c) / k, rot: (q.rot || 0) - (q.kind !== 'circle' ? G.r : 0) };
@@ -623,12 +671,12 @@ export function applyGroups() {
   for (let g = 1; g < groups.length && g < GW * GH; g++) {
     const G = groups[g];
     grpData[g * 4] = G.dx; grpData[g * 4 + 1] = G.dz; grpData[g * 4 + 2] = G.r; grpData[g * 4 + 3] = G.hide || G.broken ? -1 : sc(G);
+    grpData2[g * 4] = G.sx || 1; grpData2[g * 4 + 1] = G.sz || 1; grpData2[g * 4 + 2] = Math.cos(G.sa || 0); grpData2[g * 4 + 3] = Math.sin(G.sa || 0);
   }
-  groupTex.needsUpdate = true;
+  groupTex.needsUpdate = true; groupTex2.needsUpdate = true;
   for (const e of looseLights) {
     if (e.off) continue;   // detached by the editor (moved by hand)
-    const G = groups[e.g], k = sc(G), c = Math.cos(G.r), s = Math.sin(G.r), rx = (e.x - G.anchor.x) * k, rz = (e.z - G.anchor.z) * k;
-    e.L.x = G.anchor.x + rx * c + rz * s + G.dx; e.L.z = G.anchor.z - rx * s + rz * c + G.dz;
+    const G = groups[e.g], k = sc(G); [e.L.x, e.L.z] = groupPt(G, e.x, e.z);
     if (e.y === undefined) e.y = e.L.y; e.L.y = e.y * k;
     if (e.L.i !== undefined) { if (G.hide || G.broken) { e.L._i ??= e.L.i; e.L.i = 0; } else if (e.L._i !== undefined) e.L.i = e.L._i; }
   }
@@ -676,9 +724,8 @@ function liftObj(o) {
   let x = p.x, z = p.z;
   if (u.tg) {
     const G = groups[u.tg.g];
-    if (G && (G.dx || G.dz || G.r || G.hide || G.broken || sc(G) !== 1)) {
-      const k = sc(G), c = Math.cos(G.r), s = Math.sin(G.r), rx = (u.tg.x - G.anchor.x) * k, rz = (u.tg.z - G.anchor.z) * k;
-      x = G.anchor.x + rx * c + rz * s + G.dx; z = G.anchor.z - rx * s + rz * c + G.dz;
+    if (G && (G.dx || G.dz || G.r || G.hide || G.broken || sc(G) !== 1 || stretched(G))) {
+      const k = sc(G); [x, z] = groupPt(G, u.tg.x, u.tg.z);
       o.rotation.y = u.tg.ry + G.r; if (G.hide || G.broken) o.visible = false;
       if (k !== 1) { o.scale.multiplyScalar(k); p.y *= k; }
     }
