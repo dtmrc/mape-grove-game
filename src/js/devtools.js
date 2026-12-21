@@ -720,6 +720,24 @@ export function makeDev(o) {
   }
   const qArea = (q) => { if (q.kind === 'circle') return 3.14 * q.r * q.r; if (q.kind === 'poly') { const e = TER.polyEngine(q); return (e.x1 - e.x0) * (e.z1 - e.z0); } return q.w * q.d; };
   const propShape = (p) => (p.col && TER.extraCols.includes(p.col) ? p.col.q : PROPS[p.type] && PROPS[p.type].surf && p.type !== 'wallsign' ? { kind: 'box', cx: p.x, cz: p.z, w: (+p.w || PROPS[p.type].surf.w) * (p.s || 1), d: (+p.d || PROPS[p.type].surf.d) * (p.s || 1), rot: p.r, h: 0.2 } : { kind: 'circle', cx: p.x, cz: p.z, r: 0.8 * (p.s || 1), h: 1.5 * (p.s || 1) });
+  // Every thing under (or within 0.9 m of) the point, best first: things the point is inside, smallest first, then the
+  // ground pads under it (smallest first), then near misses by distance. A repeat click on the same spot steps down
+  // this list, so a pad under a building or a bench can be reached (diet, 2026-12-21: "issues selecting items like pads").
+  function pickAll(pt, mode) {
+    const hits = [], seen = new Set();
+    const consider = (q, sel, pad) => { const d = distTo(q, pt.x, pt.z); if (d >= 0.9) return; const key = sel.kind + ':' + (sel.g ?? sel.m?.id ?? sel.a?.id ?? (sel.p ? props.indexOf(sel.p) : '')); if (seen.has(key)) { const o = hits.find((h) => h.key === key); if (o && d < o.d) { o.d = d; o.a = Math.min(o.a, qArea(q)); } return; } seen.add(key); hits.push({ sel, d, a: qArea(q), pad, key }); };
+    if (mode === 'water') for (const { q, src } of GR.waterPolys()) consider(q, src.q ? { kind: 'added', a: src } : { kind: 'col', m: src });
+    else {
+      const objs = mode === 'obj' || mode === 'obj+', withProps = objs || mode === 'col+', withAdded = mode !== 'obj';
+      if (withProps) for (const p of props) consider(propShape(p), { kind: 'prop', p });
+      if (withAdded) for (const a of TER.extraCols) if (!a.prop) consider(a.q, { kind: 'added', a });
+      for (const m of TER.colModel) { if (m.del) continue; consider(TER.liveCanon(m), objs && m.grp ? { kind: 'group', g: m.grp } : { kind: 'col', m }); }
+      if (objs) for (const gi of TER.pads) { const q = TER.padRect(gi); if (q && distTo(q, pt.x, pt.z) === 0) consider(q, { kind: 'group', g: gi }, true); }
+    }
+    const rank = (h) => (h.d > 0 ? 2 : h.pad ? 1 : 0);
+    hits.sort((x, y) => rank(x) - rank(y) || (rank(x) === 2 ? x.d - y.d : x.a - y.a));
+    return hits.map((h) => h.sel);
+  }
   function pick(pt, mode) {
     let best = null, bd = 0.9, ba = 1e9;
     const consider = (q, sel) => { const d = distTo(q, pt.x, pt.z), a = qArea(q); if (d < bd - 1e-4 || (d <= bd + 1e-4 && d === 0 && a < ba)) { best = sel; bd = d; ba = a; } };
@@ -1355,9 +1373,11 @@ export function makeDev(o) {
     if (S.tab === 'ground' && S.tool === 'paint' && pt) { pushUndo(); stroke = { pt, paint: true }; return; }
     if (S.tab === 'ground' && S.tool === 'wdraw' && pt) { (S.drawPts ||= []).push([pt.x, pt.z]); renderPanel(); drag = { mode: 'none' }; return; }
     if (((S.tab === 'objects' || S.tab === 'colliders') && S.tool === 'select' || S.tab === 'ground' && S.tool === 'water') && pt) {
-      const hit = (signsOn() && signPick(e.clientX, e.clientY)) || pick(pt, pickMode());
+      // press on what is already picked = keep it (to drag it); a click on it without dragging steps to the next thing under it
+      const sg = signsOn() && signPick(e.clientX, e.clientY), list = sg ? [sg, ...pickAll(pt, pickMode())] : pickAll(pt, pickMode());
+      const cur = S.sel && S.sel.kind !== 'multi' ? list.findIndex((it) => sameSel(it, S.sel)) : -1, hit = cur >= 0 ? list[cur] : list[0] || null;
       if (!(hit && S.sel && sameSel(hit, S.sel))) { S.sel = hit; S.vtx = -1; renderPanel(); dirtyOverlay(); }
-      if (hit) { pushUndo(); drag = { mode: 'move', last: pt, moved: false, undo: true }; return; }
+      if (hit) { pushUndo(); drag = { mode: 'move', last: pt, moved: false, undo: true, cycle: cur >= 0 && list.length > 1 ? list[(cur + 1) % list.length] : null }; return; }
       drag = { mode: 'pan', x: e.clientX, y: e.clientY }; return;
     }
     if (S.tab === 'terrain' && pt) {
@@ -1427,6 +1447,7 @@ export function makeDev(o) {
     ptrs.delete(e.pointerId);
     if (ptrs.size < 2) gesture = null;
     if (drag && drag.mode === 'box') { finishBox(drag); marq.style.display = 'none'; }
+    if (drag && drag.mode === 'move' && !drag.moved && drag.cycle) { S.sel = drag.cycle; S.vtx = -1; dirtyOverlay(); }
     if (drag && ['move', 'handle', 'part', 'edge'].includes(drag.mode)) { if (drag.moved) { markDirty('e'); if (S.tab === 'roads') RD.changed(); } else if (drag.undo) undo.pop(); renderPanel(); }
     if (ptrs.size === 0) { drag = null; stroke = null; dragHandle = null; }
   };
@@ -1480,7 +1501,7 @@ export function makeDev(o) {
   function finishBox(d) {
     let items = d.add ? selItems() : [];
     if (Math.abs(d.x - d.x0) + Math.abs(d.y - d.y0) < 6) {   // a click: pick or drop the thing under it
-      const pt = groundPoint(d.x0, d.y0), hit = pt && (S.tab === 'lights' ? (() => { let b = null, bd = 3; for (const [it, x, z] of boxCandidates()) { const dd = Math.hypot(x - pt.x, z - pt.z); if (dd < bd) { bd = dd; b = it; } } return b; })() : (signsOn() && signPick(d.x0, d.y0)) || pick(pt, pickMode()));
+      const pt = groundPoint(d.x0, d.y0), hit = pt && (S.tab === 'lights' ? (() => { let b = null, bd = 3; for (const [it, x, z] of boxCandidates()) { const dd = Math.hypot(x - pt.x, z - pt.z); if (dd < bd) { bd = dd; b = it; } } return b; })() : (signsOn() && signPick(d.x0, d.y0)) || pickAll(pt, pickMode())[0]);
       if (hit) { const i = items.findIndex((it) => sameSel(hit, it)); if (i >= 0) items.splice(i, 1); else items.push(hit); }
     } else {
       const r = canvas.getBoundingClientRect(), x0 = Math.min(d.x0, d.x), x1 = Math.max(d.x0, d.x), y0 = Math.min(d.y0, d.y), y1 = Math.max(d.y0, d.y);
@@ -1980,7 +2001,7 @@ export function makeDev(o) {
   else if (BAKED && BAKED.edits && BAKED.edits.gen) gen = makeGen({ bps, nid, toast, esc, mats: () => [], changed() {}, dirty() {}, onObject() {}, placeSprite() {}, noSample: true });
   renderPanel();
   startLoad().catch((err) => setStatus('Could not load saved world: ' + (err && err.message)));
-  window.__devcam = cam; window.__dev = { signs: SIGNS, signPick, syncSign, finishBox, selItems, rotSel, moveSel, deleteSel, S, view, props, bps, pick, groundPoint, TER, GR, RD, NODES, EDGES, setTab, newBp, addPart, camera, lights, addLight, lightsDoc, setClock, placeProp, copySel, pasteAt, duplicateSel, snapProp, nudge, roadClick, snapRoadPt, bulldoze, upgradeRoad, finishRoad, saveWorld, serializeEdits, applyEdits, get gen() { return gen; }, get handles() { return handles; } };
+  window.__devcam = cam; window.__dev = { pickAll, signs: SIGNS, signPick, syncSign, finishBox, selItems, rotSel, moveSel, deleteSel, S, view, props, bps, pick, groundPoint, TER, GR, RD, NODES, EDGES, setTab, newBp, addPart, camera, lights, addLight, lightsDoc, setClock, placeProp, copySel, pasteAt, duplicateSel, snapProp, nudge, roadClick, snapRoadPt, bulldoze, upgradeRoad, finishRoad, saveWorld, serializeEdits, applyEdits, get gen() { return gen; }, get handles() { return handles; } };
   return {
     camera: editorCamera,
     frame,
