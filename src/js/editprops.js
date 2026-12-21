@@ -35,6 +35,10 @@ export const MORE_PROPS = {
   patch: { label: 'Pad / ground texture', cat: 'Surfaces', col: null, surf: { k: 'sidewalk', w: 4, d: 4, y: 0.07 } },
   sidewalk: { label: 'Sidewalk (snaps to roads)', cat: 'Surfaces', col: null, surf: { k: 'ms_walk', w: 6, d: 2.4, y: 0.1 } },
   decal: { label: 'Decal', cat: 'Surfaces', col: null, surf: { k: 'dc:oil', w: 1.6, d: 1.6, y: 0.08 } },
+  // painted lines (diet, 2026-12-21: "paint and remove parking lines ... change the colors"): a row of stalls (stretch it
+  // to add stalls, about 2.75 m each) and a single line; colour in the inspector
+  stalls: { label: 'Parking stalls (row)', cat: 'Surfaces', col: null, surf: { w: 11, d: 5, y: 0.075, fg: '#f0f0f0' } },
+  pline: { label: 'Painted line', cat: 'Surfaces', col: null, surf: { w: 5, d: 0.14, y: 0.075, fg: '#f0f0f0' } },
   wallsign: { label: 'Sign board', cat: 'Signs', col: null, text: 'OPEN', surf: { w: 2.4, d: 0.6, y: 2.6, bg: '#1f3a6a', fg: '#ffffff' } },
 };
 // painted decals (hard pixels, transparent around); the Decal prop can also show any graffiti/poster, Claude texture or sprite
@@ -100,6 +104,11 @@ function decalMat(key, map) {
   if (!DMAT.has(key)) DMAT.set(key, new THREE.MeshLambertMaterial({ map, transparent: true, alphaTest: 0.35, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, side: THREE.DoubleSide }));
   return DMAT.get(key);
 }
+const PMAT = new Map();   // road paint, one material per colour; drawn over the paving it sits on
+function paintMat(c) {
+  if (!PMAT.has(c)) PMAT.set(c, new THREE.MeshLambertMaterial({ color: new THREE.Color(c), polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }));
+  return PMAT.get(c);
+}
 /** Surfaces: ground textures, decals, sign boards. ctx: { clean(key) -> material, gen } */
 export function buildSurface(type, g, p, ctx) {
   const d0 = MORE_PROPS[type].surf, k = p.k || d0.k, w = +p.w || d0.w, d = +p.d || d0.d, y = p.y !== undefined ? +p.y : d0.y;
@@ -126,6 +135,13 @@ export function buildSurface(type, g, p, ctx) {
     const geo = p.wall ? new THREE.PlaneGeometry(w, d) : new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2);
     const c = new Float32Array(geo.attributes.position.count * 3).fill(1); geo.setAttribute('color', new THREE.BufferAttribute(c, 3));
     const m = new THREE.Mesh(geo, mat || decalMat('dc:oil', decalTex('dc:oil'))); m.position.set(0, p.wall ? (p.y !== undefined ? +p.y : 1.5) : y, p.wall ? 0.03 : 0); g.add(m); return true;
+  }
+  if (type === 'stalls' || type === 'pline') {
+    const mat = paintMat(p.fg || d0.fg), LW = 0.14;
+    const strip = (len, wid, x, z, rot = 0) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(len, wid).rotateX(-Math.PI / 2), mat); m.position.set(x, y, z); m.rotation.y = rot; g.add(m); };
+    if (type === 'pline') strip(w, d, 0, 0);
+    else { const n = Math.max(1, Math.round(w / 2.75)), sp = w / n; for (let i = 0; i <= n; i++) strip(LW, d, -w / 2 + i * sp, 0); }
+    return true;
   }
   if (type === 'wallsign') {
     const bg = p.bg || d0.bg, fg = p.fg || d0.fg, T = p.t || MORE_PROPS.wallsign.text;

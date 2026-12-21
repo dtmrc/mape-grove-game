@@ -351,6 +351,19 @@ function bldAt(x, z) {
 // lying on a pad (parking stripes, markings) join the smallest pad under them so they travel with it.
 const PAD_KEYS = new Set(['asphalt', 'sidewalk', 'ms_walk', 'rd_lot', 'dirt', 'plain', 'gravel', 'concrete', 'brick', 'ms_trim', 'wood']);
 export const pads = [];   // group indices of pads
+export const lines = [];  // group indices of painted marks (parking lines, lead-in lines) that ride on a pad
+function markRectOf(g) {   // the smallest rectangle around a small flat piece (a painted line: a thin box)
+  const p = g.attributes.position, n = p.count; let best = null;
+  for (let i = 0; i + 1 < n; i++) {
+    let ux = p.getX(i + 1) - p.getX(i), uz = p.getZ(i + 1) - p.getZ(i); const L = Math.hypot(ux, uz); if (L < 0.05) continue; ux /= L; uz /= L;
+    const vx = -uz, vz = ux; let u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9;
+    for (let j = 0; j < n; j++) { const x = p.getX(j), z = p.getZ(j), u = x * ux + z * uz, v = x * vx + z * vz; if (u < u0) u0 = u; if (u > u1) u1 = u; if (v < v0) v0 = v; if (v > v1) v1 = v; }
+    const w = u1 - u0, d = v1 - v0; if (best && w * d >= best.area - 1e-6) continue;
+    const cu = (u0 + u1) / 2, cv = (v0 + v1) / 2;
+    best = { kind: 'box', cx: cu * ux + cv * vx, cz: cu * uz + cv * vz, w, d, rot: Math.atan2(-uz, ux), h: 0.05, area: w * d };
+  }
+  return best;
+}
 function rectOf(g) {   // an oriented rectangle that the triangles fill exactly, or null
   const p = g.attributes.position, n = p.count; if (n < 6) return null;
   let area = 0;
@@ -400,6 +413,19 @@ function findPads(buckets) {
       groups.push({ id, anchor: { x: q.cx, z: q.cz }, cols: [], dx: 0, dz: 0, r: 0, s: 1, hide: false, label: key + ' pad', pad: q });
       g.userData.padG = groups.length - 1; pads.push(groups.length - 1);
     }
+  }
+  // painted marks on a pad (diet, 2026-12-21: "paint and remove parking lines"): each its own small group that rides on
+  // the pad (applyGroups copies the pad's transform), so it can be picked, nudged or removed on its own
+  lines.length = 0;
+  for (const g of buckets.plain || []) {
+    const p = g.attributes.position; if (p.count > 48 || g.userData.padG) continue;
+    let y0 = 1e9, y1 = -1e9; for (let i = 0; i < p.count; i++) { const y = p.getY(i); if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    if (y1 - y0 >= 0.05 || y1 >= 0.15) continue;
+    const q = markRectOf(g); if (!q || q.area >= 3 || Math.min(q.w, q.d) > 1.5) continue;
+    const par = padAt(q.cx, q.cz, q.area); if (!par && (Math.min(q.w, q.d) > 0.5 || bldAt(q.cx, q.cz))) continue;   // off any pad: only thin lines, and not inside a building
+    let id = `line:${Math.round(q.cx * 10)},${Math.round(q.cz * 10)}`; while (used.has(id)) id += '+'; used.add(id);
+    groups.push({ id, anchor: { x: q.cx, z: q.cz }, cols: [], dx: 0, dz: 0, r: 0, s: 1, hide: false, label: Math.min(q.w, q.d) < 0.5 ? 'painted line' : 'painted mark', pad: q, parent: par || 0, line: true, odx: 0, odz: 0 });
+    g.userData.padG = groups.length - 1; lines.push(groups.length - 1);
   }
 }
 /** The smallest pad under a small flat piece (stripes, markings): it moves with that pad. */
@@ -670,7 +696,12 @@ export function link(...objs) { for (const o of objs.flat()) { const g = groupAt
 export function applyGroups() {
   for (let g = 1; g < groups.length && g < GW * GH; g++) {
     const G = groups[g];
-    grpData[g * 4] = G.dx; grpData[g * 4 + 1] = G.dz; grpData[g * 4 + 2] = G.r; grpData[g * 4 + 3] = G.hide || G.broken ? -1 : sc(G);
+    if (G.parent) {   // a painted mark rides on its pad: same transform (about its own anchor), plus its own nudge
+      const P = groups[G.parent], [x, z] = groupPt(P, G.anchor.x, G.anchor.z);
+      Object.assign(G, { dx: x - G.anchor.x + (G.odx || 0), dz: z - G.anchor.z + (G.odz || 0), r: P.r, s: P.s, sx: P.sx, sz: P.sz, sa: P.sa });
+    }
+    const off = G.hide || G.broken || (G.parent && (groups[G.parent].hide || groups[G.parent].broken));
+    grpData[g * 4] = G.dx; grpData[g * 4 + 1] = G.dz; grpData[g * 4 + 2] = G.r; grpData[g * 4 + 3] = off ? -1 : sc(G);
     grpData2[g * 4] = G.sx || 1; grpData2[g * 4 + 1] = G.sz || 1; grpData2[g * 4 + 2] = Math.cos(G.sa || 0); grpData2[g * 4 + 3] = Math.sin(G.sa || 0);
   }
   groupTex.needsUpdate = true; groupTex2.needsUpdate = true;
