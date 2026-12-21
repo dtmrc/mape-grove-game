@@ -724,13 +724,17 @@ export function makeDev(o) {
     let best = null, bd = 0.9, ba = 1e9;
     const consider = (q, sel) => { const d = distTo(q, pt.x, pt.z), a = qArea(q); if (d < bd - 1e-4 || (d <= bd + 1e-4 && d === 0 && a < ba)) { best = sel; bd = d; ba = a; } };
     if (mode === 'water') { for (const { q, src } of GR.waterPolys()) consider(q, src.q ? { kind: 'added', a: src } : { kind: 'col', m: src }); return best; }
-    if (mode === 'obj') for (const p of props) consider(propShape(p), { kind: 'prop', p });
-    if (mode === 'col') for (const a of TER.extraCols) if (!a.prop) consider(a.q, { kind: 'added', a });
-    for (const m of TER.colModel) { if (m.del) continue; consider(TER.liveCanon(m), mode === 'obj' && m.grp ? { kind: 'group', g: m.grp } : { kind: 'col', m }); }
+    // 'obj+' / 'col+' = the Objects / Colliders tab with "Objects + colliders" on (diet, 2026-12-21): both kinds pickable
+    const objs = mode === 'obj' || mode === 'obj+', withProps = objs || mode === 'col+', withAdded = mode !== 'obj';
+    if (withProps) for (const p of props) consider(propShape(p), { kind: 'prop', p });
+    if (withAdded) for (const a of TER.extraCols) if (!a.prop) consider(a.q, { kind: 'added', a });
+    for (const m of TER.colModel) { if (m.del) continue; consider(TER.liveCanon(m), objs && m.grp ? { kind: 'group', g: m.grp } : { kind: 'col', m }); }
     // pads (lots, slabs, walks) only when nothing else is under the cursor, the smallest one first
-    if (mode === 'obj' && !best) { let ba2 = 1e9; for (const gi of TER.pads) { const q = TER.padRect(gi); if (q && distTo(q, pt.x, pt.z) === 0 && TER.groups[gi].pad.area < ba2) { ba2 = TER.groups[gi].pad.area; best = { kind: 'group', g: gi }; } } }
+    if (objs && !best) { let ba2 = 1e9; for (const gi of TER.pads) { const q = TER.padRect(gi); if (q && distTo(q, pt.x, pt.z) === 0 && TER.groups[gi].pad.area < ba2) { ba2 = TER.groups[gi].pad.area; best = { kind: 'group', g: gi }; } } }
     return best;
   }
+  const pickMode = () => S.tab === 'objects' ? (S.both ? 'obj+' : 'obj') : S.tab === 'ground' ? 'water' : S.both ? 'col+' : 'col';
+  const signsOn = () => S.tab === 'objects' || (S.tab === 'colliders' && S.both);
   function selAnchor() {
     const s = S.sel; if (!s) return null;
     if (s.kind === 'sign') return { x: s.sg.mesh.position.x, z: s.sg.mesh.position.z };
@@ -1351,7 +1355,7 @@ export function makeDev(o) {
     if (S.tab === 'ground' && S.tool === 'paint' && pt) { pushUndo(); stroke = { pt, paint: true }; return; }
     if (S.tab === 'ground' && S.tool === 'wdraw' && pt) { (S.drawPts ||= []).push([pt.x, pt.z]); renderPanel(); drag = { mode: 'none' }; return; }
     if (((S.tab === 'objects' || S.tab === 'colliders') && S.tool === 'select' || S.tab === 'ground' && S.tool === 'water') && pt) {
-      const hit = (S.tab === 'objects' && signPick(e.clientX, e.clientY)) || pick(pt, S.tab === 'objects' ? 'obj' : S.tab === 'ground' ? 'water' : 'col');
+      const hit = (signsOn() && signPick(e.clientX, e.clientY)) || pick(pt, pickMode());
       if (!(hit && S.sel && sameSel(hit, S.sel))) { S.sel = hit; S.vtx = -1; renderPanel(); dirtyOverlay(); }
       if (hit) { pushUndo(); drag = { mode: 'move', last: pt, moved: false, undo: true }; return; }
       drag = { mode: 'pan', x: e.clientX, y: e.clientY }; return;
@@ -1455,14 +1459,17 @@ export function makeDev(o) {
   function showMarquee(d) { marq.style.display = 'block'; marq.style.left = Math.min(d.x0, d.x) + 'px'; marq.style.top = Math.min(d.y0, d.y) + 'px'; marq.style.width = Math.abs(d.x - d.x0) + 'px'; marq.style.height = Math.abs(d.y - d.y0) + 'px'; }
   function boxCandidates() {
     const out = [];
-    if (S.tab === 'objects') {
+    const objs = S.tab === 'objects', cols = S.tab === 'colliders';
+    if (objs || (cols && S.both)) {
       for (const p of props) out.push([{ kind: 'prop', p }, p.x, p.z]);
       initSigns(); for (const sg of SIGNS) out.push([{ kind: 'sign', sg }, sg.mesh.position.x, sg.mesh.position.z]);
-      for (let g = 1; g < TER.groups.length; g++) { const Q = TER.groups[g]; if (!Q.hide) out.push([{ kind: 'group', g }, Q.anchor.x + Q.dx, Q.anchor.z + Q.dz]); }
-    } else if (S.tab === 'colliders') {
+    }
+    if (objs) for (let g = 1; g < TER.groups.length; g++) { const Q = TER.groups[g]; if (!Q.hide) out.push([{ kind: 'group', g }, Q.anchor.x + Q.dx, Q.anchor.z + Q.dz]); }
+    if (cols || (objs && S.both)) {   // with Objects + colliders on in Objects, a building's own colliders stay with the building
       for (const a of TER.extraCols) if (!a.prop) out.push([{ kind: 'added', a }, a.q.cx, a.q.cz]);
-      for (const m of TER.colModel) if (!m.del) { const q = TER.liveCanon(m); out.push([{ kind: 'col', m }, q.cx, q.cz]); }
-    } else if (S.tab === 'lights') {
+      for (const m of TER.colModel) if (!m.del && (cols || !m.grp)) { const q = TER.liveCanon(m); out.push([{ kind: 'col', m }, q.cx, q.cz]); }
+    }
+    if (S.tab === 'lights') {
       const propL = new Set(props.map((p) => p.light).filter(Boolean));
       for (const L of lights) if (!propL.has(L)) out.push([{ kind: 'light', L }, L.x, L.z]);
     }
@@ -1473,7 +1480,7 @@ export function makeDev(o) {
   function finishBox(d) {
     let items = d.add ? selItems() : [];
     if (Math.abs(d.x - d.x0) + Math.abs(d.y - d.y0) < 6) {   // a click: pick or drop the thing under it
-      const pt = groundPoint(d.x0, d.y0), hit = pt && (S.tab === 'lights' ? (() => { let b = null, bd = 3; for (const [it, x, z] of boxCandidates()) { const dd = Math.hypot(x - pt.x, z - pt.z); if (dd < bd) { bd = dd; b = it; } } return b; })() : (S.tab === 'objects' && signPick(d.x0, d.y0)) || pick(pt, S.tab === 'objects' ? 'obj' : 'col'));
+      const pt = groundPoint(d.x0, d.y0), hit = pt && (S.tab === 'lights' ? (() => { let b = null, bd = 3; for (const [it, x, z] of boxCandidates()) { const dd = Math.hypot(x - pt.x, z - pt.z); if (dd < bd) { bd = dd; b = it; } } return b; })() : (signsOn() && signPick(d.x0, d.y0)) || pick(pt, pickMode()));
       if (hit) { const i = items.findIndex((it) => sameSel(hit, it)); if (i >= 0) items.splice(i, 1); else items.push(hit); }
     } else {
       const r = canvas.getBoundingClientRect(), x0 = Math.min(d.x0, d.x), x1 = Math.max(d.x0, d.x), y0 = Math.min(d.y0, d.y), y1 = Math.max(d.y0, d.y);
@@ -1548,7 +1555,8 @@ export function makeDev(o) {
   function setTab(t) {
     if (S.tab === 'build' && t !== 'build') S.part = -1;
     if (S.roadLast >= 0) finishRoad();
-    S.tab = t; S.tool = TAB_TOOL[t]; S.sel = null; S.drawPts = null; S.vtx = -1;
+    const keep = S.both && ['objects', 'colliders'].includes(S.tab) && ['objects', 'colliders'].includes(t);   // mixed picks survive the hop
+    S.tab = t; S.tool = TAB_TOOL[t]; if (!keep) S.sel = null; S.drawPts = null; S.vtx = -1;
     if (!['view', 'save'].includes(t) && !S.editing) setEditing(true);
     if (t === 'build') reattachBpInst();
     dirtyOverlay(); renderPanel();
@@ -1702,7 +1710,7 @@ export function makeDev(o) {
     }
     if (t === 'objects') {
       const builds = Object.entries(bps);
-      return `<div class="row"><button data-t="select" class="${S.tool === 'select' ? 'on' : ''}">Select / move</button><button data-a="boxsel" class="${S.boxMode ? 'on' : ''}">Box select</button><button data-t="place" class="${S.tool === 'place' ? 'on' : ''}">Place</button></div>
+      return `<div class="row"><button data-t="select" class="${S.tool === 'select' ? 'on' : ''}">Select / move</button><button data-a="boxsel" class="${S.boxMode ? 'on' : ''}">Box select</button><button data-t="place" class="${S.tool === 'place' ? 'on' : ''}">Place</button><button data-a="both" class="${S.both ? 'on' : ''}" title="Pick objects and colliders together">Objects + colliders</button></div>
       ${snapHTML()}
       ${clip ? `<div class="row"><button data-a="paste">Paste ${esc(propLabel(clip.type))} here</button></div>` : ''}
       ${S.tool === 'place' ? `${CATS.map((c) => `<h4>${c}</h4><div class="row">${Object.entries(PROPS).filter(([, d]) => d.cat === c).map(([k, d]) => `<button data-pr="${k}" class="${S.prop === k ? 'on' : ''}">${d.label}</button>`).join('')}</div>`).join('')}
@@ -1711,7 +1719,7 @@ export function makeDev(o) {
         <div class="muted">Tap the ground to place it.</div>` : '<div class="muted">Tap a building, tree, prop or sign. Drag it to move it, pull the handles to scale or turn it. Surfaces (Place) has ground textures, decals and sign boards.</div>'}
       ${inspectorHTML()}`;
     }
-    if (t === 'colliders') return `<div class="row"><button data-t="select" class="${S.tool === 'select' ? 'on' : ''}">Select / edit</button><button data-a="boxsel" class="${S.boxMode ? 'on' : ''}">Box select</button><button data-t="add" class="${S.tool === 'add' ? 'on' : ''}">Add</button></div>
+    if (t === 'colliders') return `<div class="row"><button data-t="select" class="${S.tool === 'select' ? 'on' : ''}">Select / edit</button><button data-a="boxsel" class="${S.boxMode ? 'on' : ''}">Box select</button><button data-t="add" class="${S.tool === 'add' ? 'on' : ''}">Add</button><button data-a="both" class="${S.both ? 'on' : ''}" title="Pick objects and colliders together">Objects + colliders</button></div>
       ${S.tool === 'add' ? `<div class="row"><button data-c="box" class="${S.colShape === 'box' ? 'on' : ''}">Box</button><button data-c="circle" class="${S.colShape === 'circle' ? 'on' : ''}">Round</button><button data-c="draw" class="${S.colShape === 'draw' ? 'on' : ''}">Draw shape</button></div>${S.colShape === 'draw' ? `<div class="muted">${S.drawPts ? `${S.drawPts.length} point(s). Keep tapping to add corners. Tap the white first point or Finish to close the shape.` : 'Tap the ground to drop corners, one at a time.'}</div>${S.drawPts ? `<div class="row"><button data-a="drawdone" class="on" ${S.drawPts.length < 3 ? 'disabled' : ''}>Finish shape</button><button data-a="drawundo">Undo point</button><button data-a="drawcancel" class="warn">Cancel</button></div>` : ''}` : '<div class="muted">Tap the ground to add one.</div>'}` : '<div class="muted">Tap a collider. Drag it to move it, pull the handles to resize, raise or turn it.</div>'}
       ${inspectorHTML()}`;
     if (t === 'build') {
@@ -1811,6 +1819,7 @@ export function makeDev(o) {
     if (a === 'paste') { pasteAt(S.hoverPt || { x: cam.x, z: cam.z }); return; }
     if (d.snap !== undefined) S.snap = +d.snap;
     if (a === 'snaproad') S.snapRoad = !S.snapRoad;
+    if (a === 'both') { S.both = !S.both; S.tool = 'select'; }
     if (a === 'boxsel') { S.boxMode = !S.boxMode; S.tool = 'select'; }
     if (gen && S.tab === 'gen' && gen.click(t, d)) return;
     renderPanel();
