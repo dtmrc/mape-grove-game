@@ -14,7 +14,7 @@
 // - Final height = base (procedural rolling hills, flattened under roads/buildings/lots/the lake) + delta (sculpted
 //   by hand in the editor and saved to the artifact database).
 import * as THREE from 'three';
-import { findLoose, shadowOwner, floorLinks } from './loose.js';
+import { findLoose, shadowOwner, floorLinks, splitAt } from './loose.js';
 
 // ---------- heightfield ----------
 export const TN = 341, TCELL = 2, TX0 = -340, TZ0 = -340;          // 341x341 samples, 2 m apart, covering ±340 m (play area ±300)
@@ -429,7 +429,7 @@ function findPads(buckets) {
     const q = markRectOf(g); if (!q || q.area >= most || Math.min(q.w, q.d) > 1.5) continue;
     const par = padAt(q.cx, q.cz, q.area); if (!par && (Math.min(q.w, q.d) > 0.5 || bldAt(q.cx, q.cz))) continue;   // off any pad: only thin lines, and not inside a building
     let id = `line:${Math.round(q.cx * 10)},${Math.round(q.cz * 10)}`; while (used.has(id)) id += '+'; used.add(id);
-    groups.push({ id, anchor: { x: q.cx, z: q.cz }, cols: [], dx: 0, dz: 0, r: 0, s: 1, hide: false, label: Math.min(q.w, q.d) < 0.5 ? 'painted line' : 'painted mark', pad: q, parent: par || 0, line: true, odx: 0, odz: 0 });
+    groups.push({ id, anchor: { x: q.cx, z: q.cz }, cols: [], dx: 0, dz: 0, r: 0, s: 1, hide: false, label: Math.min(q.w, q.d) < 0.5 ? 'painted line' : 'painted mark', pad: q, line: true, was: par ? { id: groups[par].id, anchor: groups[par].anchor } : null });
     g.userData.padG = groups.length - 1; lines.push(groups.length - 1);
   }
 }
@@ -458,7 +458,7 @@ function findKids(buckets, late) {
     if (!k.geos.length) continue;
     const m = colModel[k.i], P = groups[m.grp];
     P.cols.splice(P.cols.indexOf(k.i), 1);
-    groups.push({ id: m.id, anchor: { x: k.q.cx, z: k.q.cz }, cols: [k.i], dx: 0, dz: 0, r: 0, s: 1, hide: false, label: k.c.nm || 'object', parent: m.grp, par0: m.grp, odx: 0, odz: 0 });
+    groups.push({ id: m.id, anchor: { x: k.q.cx, z: k.q.cz }, cols: [k.i], dx: 0, dz: 0, r: 0, s: 1, hide: false, label: k.c.nm || 'object', kid: true, was: P.was || { id: P.id, anchor: P.anchor } });
     m.grp = groups.length - 1;
     for (const g of k.geos) g.userData.kidG = m.grp;
   }
@@ -510,18 +510,20 @@ export function prepareWorld(buckets, ctx) {
   };
   const late = [];
   // building parts that touch (a church and its steeple, a store and its wing) form one group
+  // unless they were built as separate ones (asBuilding() in world.js): shops in a row share walls, not a group
   const root = colModel.map((_, i) => i), find = (i) => (root[i] === i ? i : (root[i] = find(root[i])));
+  const root0 = root.slice(), find0 = (i) => (root0[i] === i ? i : (root0[i] = find0(root0[i])));   // as edits before v 3 knew them
   for (let a = 0; a < bldIdx.length; a++) for (let b = a + 1; b < bldIdx.length; b++) {
     const A = colModel[bldIdx[a]].orig, B = colModel[bldIdx[b]].orig, ca = canon(A), cb = canon(B);
     if (Math.hypot(ca.cx - cb.cx, ca.cz - cb.cz) > 40) continue;
     const [bx0, bx1, bz0, bz1] = bounds(B);
     const pts = [[bx0, bz0], [bx1, bz0], [bx0, bz1], [bx1, bz1], [cb.cx, cb.cz], [(bx0 + bx1) / 2, bz0], [(bx0 + bx1) / 2, bz1], [bx0, (bz0 + bz1) / 2], [bx1, (bz0 + bz1) / 2]];
-    if (pts.some(([x, z]) => footprintDist(A, x, z) < 0.6) || footprintDist(B, ca.cx, ca.cz) < 0.6) root[find(bldIdx[b])] = find(bldIdx[a]);
+    if (pts.some(([x, z]) => footprintDist(A, x, z) < 0.6) || footprintDist(B, ca.cx, ca.cz) < 0.6) { root0[find0(bldIdx[b])] = find0(bldIdx[a]); if (A.sc === B.sc) root[find(bldIdx[b])] = find(bldIdx[a]); }
   }
   // things built with asOne() (world.js): every collider of it goes to one group, led by its first building part or solid one
   const lead = new Map();
   for (const w of [(c) => c.bld, (c) => !c.ng, () => true]) colModel.forEach((m, i) => { const c = m.orig; if (c.one && !c.water && w(c) && !lead.has(c.one)) lead.set(c.one, i); });
-  for (const i of bldIdx) { const o = colModel[i].orig.one; if (o && lead.get(o) !== i) { const a = find(lead.get(o)), b = find(i); if (a !== b) root[Math.max(a, b)] = Math.min(a, b); } }
+  for (const i of bldIdx) { const o = colModel[i].orig.one; if (o && lead.get(o) !== i) { const a = find(lead.get(o)), b = find(i); if (a !== b) root[Math.max(a, b)] = Math.min(a, b); const a0 = find0(lead.get(o)), b0 = find0(i); if (a0 !== b0) root0[Math.max(a0, b0)] = Math.min(a0, b0); } }
   for (const [o, i] of lead) lead.set(o, find(i));
   colModel.forEach((m, i) => {
     if (m.orig.water) return;
@@ -536,12 +538,14 @@ export function prepareWorld(buckets, ctx) {
     m.grp = groups.length - 1;
   });
   for (const [i, p] of late) { const g = colModel[p].grp; if (!g) continue; colModel[i].grp = g; groups[g].cols.push(i); }
+  for (const i of bldIdx) { const G = groups[colModel[i].grp], i0 = find0(i); if (!G || G.cols[0] !== i || i0 === i) continue; const q = canon(colModel[i0].orig); G.was = { id: colModel[i0].id, anchor: { x: q.cx, z: q.cz } }; }
   hashGroups();
   findKids(buckets, late);
   findPads(buckets);
-  const oneG = new Map(); for (const [o, i] of lead) if (colModel[find(i)].grp) { const g = colModel[find(i)].grp; oneG.set(o, g); if (!colModel[i].orig.bld) groups[g].label = o.replace(/ -?\d+,-?\d+$/, ''); }
+  const oneG = new Map(); for (const [o, i] of lead) if (colModel[find(i)].grp) { const g = colModel[find(i)].grp; oneG.set(o, g); if (!colModel[i].orig.bld) groups[g].label = o.replace(/ -?\d+,-?\d+( #\d+)?$/, ''); }
   oneGroups = oneG;
-  findLoose(buckets, oneG, (m) => { const p = parent(m); return p >= 0 ? colModel[find(p)].grp : 0; });
+  const scopeG = new Map(); for (const i of bldIdx) { const c = colModel[i].orig; if (c.sc && !scopeG.has(c.sc)) scopeG.set(c.sc, colModel[i].grp); }
+  findLoose(buckets, oneG, (m) => { const p = parent(m); return p >= 0 ? colModel[find(p)].grp : 0; }, scopeG, ctx.boards || []);
   decks = floorLinks(floors, oneG, bldAt);
   const shOwner = shadowOwner();
   worldInfo.groups = groups.length - 1;
@@ -554,7 +558,7 @@ export function prepareWorld(buckets, ctx) {
       const p = g.attributes.position, n = p.count;
       let y0 = 1e9, y1 = -1e9, x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
       for (let i = 0; i < n; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i); if (y < y0) y0 = y; if (y > y1) y1 = y; if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; }
-      const flat = y1 - y0 < 0.05 && y1 < 0.3;
+      const flat = y1 - y0 < 0.05 && y1 < 0.3 && !g.userData.rigid;
       if (flat && x1 - x0 > 300 && z1 - z0 > 300 && !ctx.ground) { list.splice(li--, 1); ctx.ground = { key, g }; continue; }   // the base ground plane: replaced by the terrain mesh
       if (flat) {
         g = subdivide(g, 2.9); list[li] = g;
@@ -743,9 +747,9 @@ let oneGroups = new Map(), kidSpots = null;
 /** The group a light, sprite or board at x,z goes with: the thing it was built with, a street lamp on that very spot, else groupAt. */
 function linkAt(x, z, one) {
   if (one && oneGroups.has(one)) return oneGroups.get(one);
-  kidSpots ||= groups.map((G, g) => [G, g]).filter(([G]) => G && G.par0);
+  kidSpots ||= groups.map((G, g) => [G, g]).filter(([G]) => G && G.kid);
   for (const [G, g] of kidSpots) if (Math.abs(G.anchor.x - x) < 0.05 && Math.abs(G.anchor.z - z) < 0.05) return g;
-  return groupAt(x, z);
+  const g = groupAt(x, z); return g ? splitAt(g, x, z) : 0;
 }
 const looseLights = []; // light / halo / flame entries: { L, x, z, g }
 /** Called by game.js once the world and its sprites exist. */

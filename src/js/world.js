@@ -33,6 +33,7 @@ import { CHURCH_V2, churchMats, buildChurchV2 } from './church.js';   // 2026-12
 import { dinerMats } from './diner.js';   // Rosie's Diner, stand-alone (2026-12-19)
 import { MAIN_ST, mainStreetMats, shop as msShop, buildMainStreetDistrict } from './mainstreet.js';   // 2026-12-19: Main Street district
 import { freeAfterUpload } from './vfree.js';
+import { houseParts, splitHouse, partAt } from './houseparts.js';
 import { prepareWorld, makeGroundMesh, patchMaterial, floors, setFloorProvider, chunkOf, cullBounds, inTown, hillsAt, edgeRise, noise2, heightAt as terH, slopeAt as terSlope } from './terrain.js';
 import { onGroups } from './terrain.js';
 export { inTown };
@@ -364,6 +365,13 @@ const DISTRICTS = [
 export function districtAt(x, z) { for (const [n, f] of DISTRICTS) if (f(x, z)) return n; return ''; }
 
 // ---------- props ----------
+/** A building of its own even where it shares a wall with the next one: `fn` builds it, its pieces never join a neighbour. */
+function asBuilding(name, fn) {
+  const m = dropMark(), out = fn();
+  for (let i = m.c; i < colliders.length; i++) colliders[i].sc = name;
+  for (const [k, l] of Object.entries(buckets)) for (let i = m.b[k] ?? 0; i < l.length; i++) l[i].userData.sc = name;
+  return out;
+}
 /** Everything `fn` builds is one object for the editor (pieces, colliders, lights, decks, boards move and go together). */
 function asOne(name, fn) {
   const m = dropMark(), L = [lights, halos, floors, SCENE ? SCENE.children : []], n = L.map((l) => l.length);
@@ -883,7 +891,7 @@ export function buildWorld(scene, T) {
   buildSchool();
   buildPineHollow();
   { const s0 = rndSeed.get(); buildMainStreet(); rndSeed.set(s0); }   // Main Street shops: the town's random sequence stays as it was
-  if (MAIN_ST) { const s0 = rndSeed.get(); buildMainStreetDistrict({ frame, addS, bench, picnic, trashCan, hydrant, fenceRun, roofUnit, tree, colliders, lights, halos, places, animated, scene, M }); rndSeed.set(s0); }
+  if (MAIN_ST) { const s0 = rndSeed.get(); buildMainStreetDistrict({ asBuilding, frame, addS, bench, picnic, trashCan, hydrant, fenceRun, roofUnit, tree, colliders, lights, halos, places, animated, scene, M }); rndSeed.set(s0); }
   buildPoles(scene);
   buildFireStation();
   buildHospital();
@@ -895,7 +903,7 @@ export function buildWorld(scene, T) {
 
   // merge buckets
   // engine: terrain anchors + movable groups, then the terrain ground mesh
-  const tctx = { colliders, EDGES, NODES, inLake, fields: FIELDS, forest: woodsFloor, relief: woodsRelief, paint: paintWoods, trails: [{ pts: HOLLOW_TRAIL, w: 2.6 }], waterMat: WATER_MAT, rebuildGrid: () => { GRID = null; }, gridPatch };
+  const tctx = { boards: scene.children, colliders, EDGES, NODES, inLake, fields: FIELDS, forest: woodsFloor, relief: woodsRelief, paint: paintWoods, trails: [{ pts: HOLLOW_TRAIL, w: 2.6 }], waterMat: WATER_MAT, rebuildGrid: () => { GRID = null; }, gridPatch };
   pruneTrees();
   buildRoofs(colliders, buckets, cbounds);   // rooftops: real roof heights under every building collider
   prepareWorld(buckets, tctx);
@@ -1562,13 +1570,15 @@ function placeSign0(cx, cz, ry, o) {
   F.light(0, 0.6, 2.2, 0xfff0d0, 0.5);
 }
 /** One Tracebench house at (cx,cz) facing ry. o.front: local z of the road edge (the driveway runs to it). */
-function placeHouse(id, cx, cz, ry, mirror = false, o = {}) { return asOne(`house ${Math.round(cx)},${Math.round(cz)}`, () => placeHouse0(id, cx, cz, ry, mirror, o)); }
-function placeHouse0(id, cx, cz, ry, mirror, o) {
+function placeHouse(id, cx, cz, ry, mirror = false, o = {}) {
   const H = HOUSES[id], F = frame(cx, cz, ry), mx = mirror ? -1 : 1;
   addS(houseGeo(id, mirror), 'h_' + id, 0xffffff, cx, 0, cz, ry); houseSpot(id, cx, cz);
+  // the house and every separate thing in its yard: an object each (houseparts.js). ' #n' = came with the house (loose.js)
+  const list = buckets['h_' + id], parts = houseParts(id).parts, one = `house ${Math.round(cx)},${Math.round(cz)}`, tag = (k) => (k ? `${parts[k].label} ${Math.round(cx)},${Math.round(cz)} #${k}` : one);
+  splitHouse(id, list.pop()).forEach((g, k) => { g.userData.one = tag(k); list.push(g); });
   for (const [x0, z0, x1, z1, h] of H.cols) {
     const w = x1 - x0, d = z1 - z0, big = w * d >= 4 && h >= 2.4;
-    F.col(mx * (x0 + x1) / 2, (z0 + z1) / 2, w, d, Math.max(0.6, h), 0, big ? { bld: true } : { ng: true });
+    F.col(mx * (x0 + x1) / 2, (z0 + z1) / 2, w, d, Math.max(0.6, h), 0, big ? { bld: true, one } : { ng: true, one: tag(partAt(id, (x0 + x1) / 2, (z0 + z1) / 2, h)) });
   }
   // a level pad under the patio / pool deck (hidden under the deck; it tells the terrain to flatten the back yard)
   if (H.yard) { const [x0, z0, x1, z1] = H.yard; F.geo(plane(x1 - x0 - 0.4, z1 - z0 - 0.4), 'sidewalk', 0xd8d0c0, mx * (x0 + x1) / 2, 0.05, (z0 + z1) / 2); }
@@ -1922,7 +1932,8 @@ function buildPineHollow() {
 // ---------- Main Street: the shops between School Rd and Hollow Ln ----------
 // South side of Main St (Hwy 9), x 66..124. Every storefront faces north onto the sidewalk; its front wall sits at z = 9.5.
 const SHOP_FRONT = 9.5;
-function storefront(cx, w, d, o) {
+function storefront(cx, w, d, o) { return asBuilding('shop ' + cx, () => storefront0(cx, w, d, o)); }
+function storefront0(cx, w, d, o) {
   const cz = SHOP_FRONT + d / 2, F = frame(cx, cz, Math.PI), h = o.h || 4.4, fz = d / 2 + 0.03;
   if (MAIN_ST) {   // 2026-12-19: the Main Street kit (mainstreet.js); same doors + windows, callers keep the centre frame F
     const c = new THREE.Color(o.wall), red = c.r > c.g + 0.15;

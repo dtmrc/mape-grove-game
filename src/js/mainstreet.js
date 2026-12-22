@@ -392,6 +392,8 @@ function alley(K, x0, x1, z0, z1) {
   K.frame((x0 + x1) / 2, (z0 + z1) / 2, 0).flat(0, 0, x1 - x0, z1 - z0, 'asphalt', 0xc8c8c8, 0.045, '#5a5a60');
 }
 
+/** One shop, a building of its own (its pieces never join the shop next door). */
+const shopOwn = (K, F, o) => K.asBuilding(`shop ${F.at(0, 0).map(Math.round)}`, () => shop(K, F, o));
 export function buildMainStreetDistrict(K) {
   const P = K.places;
   { const m = K.M.ms_atlas, wm = K.M.window;   // shop glass + upstairs windows glow when the town's windows do
@@ -399,14 +401,14 @@ export function buildMainStreetDistrict(K) {
   // ---------------- N1: north side, x 6.5..53.5 ----------------
   {
     const F = north(K, 12.5);
-    shop(K, F, { w: 12, d: 14, floors: 2, brick: 'pale', wall: 0xe6dcc6, trim: 0xf4f0e4, cornice: 'band', up: 'arch', upN: 4, doorX: 0, doorW: 1.5,
+    shopOwn(K, F, { w: 12, d: 14, floors: 2, brick: 'pale', wall: 0xe6dcc6, trim: 0xf4f0e4, cornice: 'band', up: 'arch', upN: 4, doorX: 0, doorW: 1.5,
       wins: [[-3.6, 2.6], [3.6, 2.6]], name: 'FIRST FARMERS BANK', signBg: '#20303a', signFg: '#e8d8a0', lightCol: 0xfff0c8 });
     P.bank = { ...awayFrom(F, 0, 2), name: 'First Farmers Bank' };
     F.sign('EST. 1908', '#e6dcc6', '#20303a', 1.6, 0.35, 8.1, 0.2, { tw: 256, th: 48 });
   }
   {
     const F = north(K, 24.5);
-    shop(K, F, { w: 12, d: 14, floors: 2, brick: 'red', wall: 0xf0e4e0, trim: 0x2a3a5a, cornice: 'stepped', up: 'seg', upN: 4, doorX: 0, doorW: 1.5,
+    shopOwn(K, F, { w: 12, d: 14, floors: 2, brick: 'red', wall: 0xf0e4e0, trim: 0x2a3a5a, cornice: 'stepped', up: 'seg', upN: 4, doorX: 0, doorW: 1.5,
       wins: [[-3.4, 3.0], [3.4, 3.0]], name: 'U.S. POST OFFICE', signBg: '#2a3a5a', signFg: '#f4f0e0', lightCol: 0xf0f4ff });
     P.postOffice = { ...awayFrom(F, -2.2, 2), name: 'Post Office' };
     // flagpole + blue collection box at the kerb
@@ -417,7 +419,7 @@ export function buildMainStreetDistrict(K) {
   // passage x 30.5..33.5 to the parking lot behind
   {
     const cx = 38.5, F = north(K, cx);
-    const r = shop(K, F, { w: 10, d: 13, floors: 2, brick: 'pale', wall: 0xf8d8e0, trim: 0xb05070, cornice: 'gable', up: 'rect', upN: 3, doorX: 0, doorW: 1.2,
+    const r = shopOwn(K, F, { w: 10, d: 13, floors: 2, brick: 'pale', wall: 0xf8d8e0, trim: 0xb05070, cornice: 'gable', up: 'rect', upN: 3, doorX: 0, doorW: 1.2,
       wins: [[-3, 2.0], [3, 2.0]], awning: 0xe06090, name: 'DONUT HOLE', signBg: '#b05070', signFg: '#fff0f6', glow: true, lightCol: 0xff90c8 });
     const dn = new THREE.Mesh(new THREE.TorusGeometry(1.0, 0.4, 5, 8), lambert({ color: 0xf080b0 }));
     const [dx, dz] = F.at(0, -1.2); dn.position.set(dx, r.h + 2.3, dz); K.scene.add(dn);
@@ -429,7 +431,7 @@ export function buildMainStreetDistrict(K) {
   }
   {
     const cx = 48.5, F = north(K, cx);
-    shop(K, F, { w: 10, d: 13, floors: 2, brick: 'red', wall: 0xffffff, trim: 0x2a7a3a, cornice: 'band', up: 'seg', upN: 3, doorX: 1, doorW: 1.1,
+    shopOwn(K, F, { w: 10, d: 13, floors: 2, brick: 'red', wall: 0xffffff, trim: 0x2a7a3a, cornice: 'band', up: 'seg', upN: 3, doorX: 1, doorW: 1.1,
       wins: [[-3.3, 1.9], [-1.1, 1.9], [3, 1.9]], alt: true, awning: 0xd02a2a, name: 'PIZZA CITY', signBg: '#d02a2a', signFg: '#fff4d0', glow: true, lightCol: 0xffd0a0 });
     P.pizza = { ...awayFrom(F, 1, 1.97), yaw: 0 };
   }

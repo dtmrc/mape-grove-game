@@ -16,6 +16,7 @@ import { NODES, EDGES, districtAt, signs as SIGNS, restyleSign } from './world.j
 import * as RD from './roads.js';
 import * as GR from './ground.js';
 import { MORE_PROPS, buildMore, buildSurface, DECALS, PAD_PRESETS } from './editprops.js';
+import { upgradeGroups } from './loose.js';
 import { makeGen } from './editorgen.js';
 
 const STYLE = `
@@ -368,7 +369,7 @@ export function makeDev(o) {
     const B = {}; for (const [id, b] of Object.entries(bps)) B[id] = { name: b.name, solid: b.solid !== false, parts: b.parts.map(roundQ) };
     const roads = roadsDoc(), lts = lightsDoc();
     return {
-      v: 2, groups, cols, bps: B, ...(roads ? { roads } : {}), ...(lts ? { lights: lts } : {}),
+      v: 3, groups, cols, bps: B, ...(roads ? { roads } : {}), ...(lts ? { lights: lts } : {}),
       added: TER.extraCols.filter((a) => !a.prop).map((a) => ({ id: a.id, ...roundQ(a.q) })),
       props: props.map((p) => ({ id: p.id, type: p.type, x: r2(p.x), z: r2(p.z), r: r4(p.r), s: r2(p.s || 1), ...((p.sx || 1) !== 1 || (p.sz || 1) !== 1 ? { sx: r2(p.sx || 1), sz: r2(p.sz || 1) } : {}), ...(p.t ? { t: p.t } : {}), ...surfOf(p) })),
       ...(signsDoc() ? { signs: signsDoc() } : {}),
@@ -422,7 +423,7 @@ export function makeDev(o) {
     applyRoads(e.roads);
     for (let g = 1; g < TER.groups.length; g++) Object.assign(TER.groups[g], TER.groups[g].par0 ? { parent: TER.groups[g].par0 } : {}, { dx: 0, dz: 0, r: 0, s: 1, sx: 1, sz: 1, sa: 0, hide: false, odx: 0, odz: 0 });
     const byId = new Map(TER.groups.slice(1).map((Q) => [Q.id, Q]));
-    for (const [id, v] of Object.entries(e.groups || {})) { const Q = byId.get(id); if (Q && Q.par0 && v.det) Q.parent = 0; if (Q && Q.parent) { Q.odx = +(v.o && v.o[0]) || 0; Q.odz = +(v.o && v.o[1]) || 0; Q.hide = !!v.hide; } else if (Q) Object.assign(Q, { dx: +v.dx || 0, dz: +v.dz || 0, r: +v.r || 0, s: +v.s || 1, sx: +v.sx || 1, sz: +v.sz || 1, sa: +v.sa || 0, hide: !!v.hide }); }
+    for (const [id, v] of Object.entries(upgradeGroups(e))) { const Q = byId.get(id); if (Q && Q.par0 && v.det) Q.parent = 0; if (Q && Q.parent) { Q.odx = +(v.o && v.o[0]) || 0; Q.odz = +(v.o && v.o[1]) || 0; Q.hide = !!v.hide; } else if (Q) Object.assign(Q, { dx: +v.dx || 0, dz: +v.dz || 0, r: +v.r || 0, s: +v.s || 1, sx: +v.sx || 1, sz: +v.sz || 1, sa: +v.sa || 0, hide: !!v.hide }); }
     const cm = new Map(TER.colModel.map((m) => [m.id, m]));
     for (const m of TER.colModel) { m.del = false; m.ov = null; }
     for (const [id, v] of Object.entries(e.cols || {})) { const m = cm.get(id); if (!m) continue; if (v.del) m.del = true; else m.ov = unpackQ(v); }
