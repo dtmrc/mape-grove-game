@@ -14,6 +14,7 @@
 // - Final height = base (procedural rolling hills, flattened under roads/buildings/lots/the lake) + delta (sculpted
 //   by hand in the editor and saved to the artifact database).
 import * as THREE from 'three';
+import { findLoose, shadowOwner, floorLinks } from './loose.js';
 
 // ---------- heightfield ----------
 export const TN = 341, TCELL = 2, TX0 = -340, TZ0 = -340;          // 341x341 samples, 2 m apart, covering ±340 m (play area ±300)
@@ -104,19 +105,24 @@ export const onChange = [];
 // ---------- GPU side ----------
 export const heightTex = new THREE.DataTexture(H, TN, TN, THREE.RedFormat, THREE.FloatType);
 heightTex.minFilter = heightTex.magFilter = THREE.NearestFilter; heightTex.needsUpdate = true;
-const GW = 256, GH = 16;                                     // up to 4096 groups
+const GW = 256, GH = 32;                                     // up to 8192 groups
 const grpData = new Float32Array(GW * GH * 4);
 export const groupTex = new THREE.DataTexture(grpData, GW, GH, THREE.RGBAFormat, THREE.FloatType);
+for (let i = 0; i < GW * GH; i++) grpData[i * 4 + 3] = 1;
 groupTex.minFilter = groupTex.magFilter = THREE.NearestFilter; groupTex.needsUpdate = true;
 // per-group stretch along one pair of axes (editor side handles, diet 2026-12-21): sx, sz, cos sa, sin sa
 const grpData2 = new Float32Array(GW * GH * 4); for (let i = 0; i < GW * GH; i++) { grpData2[i * 4] = 1; grpData2[i * 4 + 1] = 1; grpData2[i * 4 + 2] = 1; }
 export const groupTex2 = new THREE.DataTexture(grpData2, GW, GH, THREE.RGBAFormat, THREE.FloatType);
 groupTex2.minFilter = groupTex2.magFilter = THREE.NearestFilter; groupTex2.needsUpdate = true;
-const U = { uTerH: { value: heightTex }, uTerG: { value: groupTex }, uTerG2: { value: groupTex2 }, uTerP: { value: new THREE.Vector4(TX0, TZ0, 1 / TCELL, TN) } };
+// per-group pivot (what it turns, sizes and stretches about): pieces may stand on their own bit of ground (tanc.xy)
+const grpData3 = new Float32Array(GW * GH * 4);
+export const groupTex3 = new THREE.DataTexture(grpData3, GW, GH, THREE.RGBAFormat, THREE.FloatType);
+groupTex3.minFilter = groupTex3.magFilter = THREE.NearestFilter; groupTex3.needsUpdate = true;
+const U = { uTerG3: { value: groupTex3 }, uTerH: { value: heightTex }, uTerG: { value: groupTex }, uTerG2: { value: groupTex2 }, uTerP: { value: new THREE.Vector4(TX0, TZ0, 1 / TCELL, TN) } };
 
 const GLSL_HEAD = /* glsl */`
 attribute vec3 tanc;
-uniform sampler2D uTerH; uniform sampler2D uTerG; uniform sampler2D uTerG2; uniform vec4 uTerP;
+uniform sampler2D uTerH; uniform sampler2D uTerG; uniform sampler2D uTerG2; uniform sampler2D uTerG3; uniform vec4 uTerP;
 float terH(vec2 p) {
   vec2 g = clamp((p - uTerP.xy) * uTerP.z, vec2(0.0), vec2(uTerP.w - 1.001));
   ivec2 i = ivec2(floor(g)); vec2 f = g - vec2(i);
@@ -143,22 +149,21 @@ else if (tanc.z < -0.5 && tanc.z > -1.5 && objectNormal.y > 0.9) {
 `;
 const GLSL_POS = /* glsl */`
 #include <begin_vertex>
-if (tanc.z < -1.5) {   // flat piece of a movable group: move with it, drape on the ground
-  vec4 tg = terG(); float tc = cos(tg.z), ts = sin(tg.z);
-  float tsc = tg.w > 0.0 ? tg.w : 1.0;
-  vec2 rel = terS(transformed.xz - tanc.xy) * tsc;
-  transformed.xz = tanc.xy + vec2(rel.x * tc + rel.y * ts, -rel.x * ts + rel.y * tc) + tg.xy;
-  transformed.y = transformed.y * tsc + terH(transformed.xz);
+if (tanc.z < -1.5 || tanc.z > 0.5) {   // a piece of a movable group: flat ones drape on the ground, the rest stand at their anchor's height
+  vec4 tg = terG(); bool flatP = tanc.z < 0.0; vec2 anc = tanc.xy;
   if (tg.w < 0.0) transformed = vec3(tanc.x, -500.0, tanc.y);
-} else if (tanc.z < -0.5) transformed.y += terH(transformed.xz);
-else if (tanc.z > 0.5) {
-  vec4 tg = terG(); float tc = cos(tg.z), ts = sin(tg.z);
-  float tsc = tg.w > 0.0 ? tg.w : 1.0;
-  vec2 rel = terS(transformed.xz - tanc.xy) * tsc;
-  transformed.xz = tanc.xy + vec2(rel.x * tc + rel.y * ts, -rel.x * ts + rel.y * tc) + tg.xy;
-  transformed.y = transformed.y * tsc + terH(tanc.xy + tg.xy);
-  if (tg.w < 0.0) transformed = vec3(tanc.x, -500.0, tanc.y);
-} else transformed.y += terH(tanc.xy);
+  else {
+    if (tg != vec4(0.0, 0.0, 0.0, 1.0) || terS(vec2(1.0)) != vec2(1.0)) {
+      int gi = flatP ? int(-tanc.z - 0.5) : int(tanc.z + 0.5);
+      vec2 pv = texelFetch(uTerG3, ivec2(gi % ${GW}, gi / ${GW}), 0).xy; float tc = cos(tg.z), ts = sin(tg.z), tsc = tg.w > 0.0 ? tg.w : 1.0;
+      vec2 rel = terS(transformed.xz - pv) * tsc, ra = terS(anc - pv) * tsc;
+      transformed.xz = pv + vec2(rel.x * tc + rel.y * ts, -rel.x * ts + rel.y * tc) + tg.xy;
+      anc = pv + vec2(ra.x * tc + ra.y * ts, -ra.x * ts + ra.y * tc) + tg.xy;
+      transformed.y *= tsc;
+    }
+    transformed.y += terH(flatP ? transformed.xz : anc);
+  }
+} else transformed.y += terH(tanc.z < -0.5 ? transformed.xz : tanc.xy);
 `;
 /** Make a material terrain-aware (its geometry must carry the `tanc` attribute). Keeps an unpatched clone. */
 export function patchMaterial(m) {
@@ -173,7 +178,7 @@ export function patchMaterial(m) {
     if (sh.vertexShader.includes('#include <beginnormal_vertex>')) sh.vertexShader = sh.vertexShader.replace('#include <beginnormal_vertex>', GLSL_NORMAL);
   };
   const key = m.customProgramCacheKey ? m.customProgramCacheKey.bind(m) : () => '';
-  m.customProgramCacheKey = () => key() + '|terrain2';
+  m.customProgramCacheKey = () => key() + '|terrain3';
   m.needsUpdate = true;
   return m;
 }
@@ -296,7 +301,7 @@ function cid(c, used) {
   const k = (c.poly ? 'p' : c.r !== undefined ? 'c' : 'b') + Math.round((c.r !== undefined || c.ob || c.poly ? c.cx : (c.x0 + c.x1) / 2) * 10) + '_' + Math.round((c.r !== undefined || c.ob || c.poly ? c.cz : (c.z0 + c.z1) / 2) * 10);
   let id = k, n = 1; while (used.has(id)) id = k + '~' + (++n); used.add(id); return id;
 }
-function footprintDist(c, x, z) {
+export function footprintDist(c, x, z) {
   // distance from (x,z) to collider footprint (0 inside)
   if (c.r !== undefined) return Math.max(0, Math.hypot(x - c.cx, z - c.cz) - c.r);
   if (c.poly) return polyDist(c.poly, x, z);
@@ -349,7 +354,7 @@ function bldAt(x, z) {
 // Every flat rectangle of a paving material (lots, slabs, walks, alleys) that is bigger than the building it may sit under
 // becomes its own movable group: the editor picks it like a building (move, turn, size, remove). Paint and small flat bits
 // lying on a pad (parking stripes, markings) join the smallest pad under them so they travel with it.
-const PAD_KEYS = new Set(['asphalt', 'sidewalk', 'ms_walk', 'rd_lot', 'dirt', 'plain', 'gravel', 'concrete', 'brick', 'ms_trim', 'wood']);
+const PAD_KEYS = new Set(['asphalt', 'sidewalk', 'ms_walk', 'rd_lot', 'dirt', 'plain', 'gravel', 'concrete', 'brick', 'ms_trim', 'wood', 'grass', 'leaves']);   // leaves: the lake's lily pads
 export const pads = [];   // group indices of pads
 export const lines = [];  // group indices of painted marks (parking lines, lead-in lines) that ride on a pad
 function markRectOf(g) {   // the smallest rectangle around a small flat piece (a painted line: a thin box)
@@ -403,31 +408,67 @@ function findPads(buckets) {
       const p = g.attributes.position; if (p.count > 600) continue;
       let y0 = 1e9, y1 = -1e9; for (let i = 0; i < p.count; i++) { const y = p.getY(i); if (y < y0) y0 = y; if (y > y1) y1 = y; }
       if (y1 - y0 >= 0.05 || y1 >= 0.3) continue;
-      const q = rectOf(g) || hullOf(g); if (!q || q.area < 3 || q.area >= 1500) continue;   // under 1500 m2 the land under it is levelled (flat mask), so one anchor height fits
+      const q = rectOf(g) || hullOf(g); const lily = key === 'leaves'; if (!q || q.area < (lily ? 0.5 : 3) || q.area >= (key === 'grass' || key === 'dirt' ? 2500 : 1500)) continue;   // under 1500 m2 the land under it is levelled (flat mask), so one anchor height fits
       const b = bldAt(q.cx, q.cz);
       if (b) {   // a floor slab inside its building stays with the building
         const B = colModel[groups[b].cols[0]].orig, [a0, a1, b0, b1] = bounds(B, 1);
         if ((a1 - a0) * (b1 - b0) >= q.area * 0.9) continue;
       }
       let id = `pad:${key}:${Math.round(q.cx)},${Math.round(q.cz)}`; while (used.has(id)) id += '+'; used.add(id);
-      groups.push({ id, anchor: { x: q.cx, z: q.cz }, cols: [], dx: 0, dz: 0, r: 0, s: 1, hide: false, label: key + ' pad', pad: q });
+      groups.push({ id, anchor: { x: q.cx, z: q.cz }, cols: [], dx: 0, dz: 0, r: 0, s: 1, hide: false, label: lily ? 'lily pad' : key === 'grass' ? 'lawn' : key + ' pad', pad: q, tint: tintOf(g) });
       g.userData.padG = groups.length - 1; pads.push(groups.length - 1);
     }
   }
   // painted marks on a pad (diet, 2026-12-21: "paint and remove parking lines"): each its own small group that rides on
   // the pad (applyGroups copies the pad's transform), so it can be picked, nudged or removed on its own
   lines.length = 0;
-  for (const g of buckets.plain || []) {
+  for (const [g, most] of [...(buckets.plain || []).map((g) => [g, 3]), ...(buckets.lamp || []).map((g) => [g, 6])]) {   // lamp: the ball field's white lines
     const p = g.attributes.position; if (p.count > 48 || g.userData.padG) continue;
     let y0 = 1e9, y1 = -1e9; for (let i = 0; i < p.count; i++) { const y = p.getY(i); if (y < y0) y0 = y; if (y > y1) y1 = y; }
     if (y1 - y0 >= 0.05 || y1 >= 0.15) continue;
-    const q = markRectOf(g); if (!q || q.area >= 3 || Math.min(q.w, q.d) > 1.5) continue;
+    const q = markRectOf(g); if (!q || q.area >= most || Math.min(q.w, q.d) > 1.5) continue;
     const par = padAt(q.cx, q.cz, q.area); if (!par && (Math.min(q.w, q.d) > 0.5 || bldAt(q.cx, q.cz))) continue;   // off any pad: only thin lines, and not inside a building
     let id = `line:${Math.round(q.cx * 10)},${Math.round(q.cz * 10)}`; while (used.has(id)) id += '+'; used.add(id);
     groups.push({ id, anchor: { x: q.cx, z: q.cz }, cols: [], dx: 0, dz: 0, r: 0, s: 1, hide: false, label: Math.min(q.w, q.d) < 0.5 ? 'painted line' : 'painted mark', pad: q, parent: par || 0, line: true, odx: 0, odz: 0 });
     g.userData.padG = groups.length - 1; lines.push(groups.length - 1);
   }
 }
+// Things standing against a building (diet, 2026-12-22: "trying to select these dumpsters and boxes behind the buildings on
+// main street selects everything else but them"): dumpsters, crates, bins, planters, benches... Their colliders joined the
+// building's group; each that owns whole pieces of geometry gets a group of its own. It rides on the building (G.parent, see
+// applyGroups) until it is edited itself, then ownGroup() lets go of it. Kept out of the groupAt() hash, so doors, lights
+// and wall pieces still find their building.
+function findKids(buckets, late) {
+  const kids = [];
+  for (const [i] of late) {
+    const m = colModel[i], c = m.orig; if (c.bld || !m.grp) continue;
+    const q = canon(c); if (q.kind === 'poly' || Math.max(q.w || 2 * q.r, q.d || 0) > 4 || (q.h > 2.6 && !c.nm) || c.one) continue;   // porches and posts stay with the building
+    kids.push({ i, c, q, b: bounds(c, 0.35), a: area(c), geos: [] });
+  }
+  for (const list of Object.values(buckets)) for (const g of list) {
+    const o = g.userData.o; if (!o) continue;
+    const near = kids.filter((k) => o[0] >= k.b[0] && o[0] <= k.b[1] && o[1] >= k.b[2] && o[1] <= k.b[3]); if (!near.length) continue;
+    const p = g.attributes.position; let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, z0 = 1e9, z1 = -1e9;
+    for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i); x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+    if (y1 < 0.05 || (y1 - y0 < 0.05 && y1 < 0.3)) continue;   // ground pieces are pads and markings
+    const k = near.filter((k) => x0 >= k.b[0] && x1 <= k.b[1] && z0 >= k.b[2] && z1 <= k.b[3] && y1 <= k.q.h + 0.8).sort((a, b) => a.a - b.a)[0];
+    if (k) k.geos.push(g);
+  }
+  for (const k of kids) {
+    if (!k.geos.length) continue;
+    const m = colModel[k.i], P = groups[m.grp];
+    P.cols.splice(P.cols.indexOf(k.i), 1);
+    groups.push({ id: m.id, anchor: { x: k.q.cx, z: k.q.cz }, cols: [k.i], dx: 0, dz: 0, r: 0, s: 1, hide: false, label: k.c.nm || 'object', parent: m.grp, par0: m.grp, odx: 0, odz: 0 });
+    m.grp = groups.length - 1;
+    for (const g of k.geos) g.userData.kidG = m.grp;
+  }
+}
+/** An edit of a thing that rides on its building: from now on it stands on its own, where it is now. */
+export function ownGroup(G) { if (G && G.par0 && G.parent) { G.parent = 0; G.odx = G.odz = 0; } return G; }
+/** Hidden (or knocked over), itself or with the building / lot it rides on. */
+export const groupOff = (G) => !!G && !!(G.hide || G.broken || (G.parent && (groups[G.parent].hide || groups[G.parent].broken)));
+/** The paving's own tint (its vertex colour) as '#rrggbb': a copied pad keeps it. */
+function tintOf(g) { const c = g.attributes.color; return c ? '#' + new THREE.Color(c.getX(0), c.getY(0), c.getZ(0)).getHexString() : '#ffffff'; }
 /** The smallest pad under a small flat piece (stripes, markings): it moves with that pad. */
 function padAt(x, z, area) {
   let best = 0, ba = 1e9;
@@ -435,6 +476,15 @@ function padAt(x, z, area) {
   return best;
 }
 /** The live rectangle of a pad group (after editor moves). */
+export function boxRect(gi) { const G = groups[gi]; return G && G.box ? xformCanon(G.box, G) : null; }
+/** The live shapes a group is picked and outlined by: its pad, its box, or its colliders (the first one still counts when the
+ *  editor removed them all, so a thing without colliders can still be picked). */
+export function groupShapes(gi) {
+  const G = groups[gi]; if (!G) return [];
+  if (G.pad) return [padRect(gi)];
+  if (G.box) return [boxRect(gi)];
+  const l = G.cols.map((i) => colModel[i]).filter((m) => !m.del); return (l.length ? l : G.cols.slice(0, 1).map((i) => colModel[i])).map(liveCanon);
+}
 export function padRect(gi) { const G = groups[gi]; return G && G.pad ? xformCanon(G.pad, G) : null; }
 
 // ---------- world preparation (called by world.js before merging) ----------
@@ -468,18 +518,32 @@ export function prepareWorld(buckets, ctx) {
     const pts = [[bx0, bz0], [bx1, bz0], [bx0, bz1], [bx1, bz1], [cb.cx, cb.cz], [(bx0 + bx1) / 2, bz0], [(bx0 + bx1) / 2, bz1], [bx0, (bz0 + bz1) / 2], [bx1, (bz0 + bz1) / 2]];
     if (pts.some(([x, z]) => footprintDist(A, x, z) < 0.6) || footprintDist(B, ca.cx, ca.cz) < 0.6) root[find(bldIdx[b])] = find(bldIdx[a]);
   }
+  // things built with asOne() (world.js): every collider of it goes to one group, led by its first building part or solid one
+  const lead = new Map();
+  for (const w of [(c) => c.bld, (c) => !c.ng, () => true]) colModel.forEach((m, i) => { const c = m.orig; if (c.one && !c.water && w(c) && !lead.has(c.one)) lead.set(c.one, i); });
+  for (const i of bldIdx) { const o = colModel[i].orig.one; if (o && lead.get(o) !== i) { const a = find(lead.get(o)), b = find(i); if (a !== b) root[Math.max(a, b)] = Math.min(a, b); } }
+  for (const [o, i] of lead) lead.set(o, find(i));
   colModel.forEach((m, i) => {
-    if (m.orig.water || m.orig.ng) return;   // ng: countryside scenery, terrain-anchored but not an editor group
+    if (m.orig.water) return;
+    const L = m.orig.one ? lead.get(m.orig.one) : -1;
+    if (L >= 0 && L !== i && !m.orig.bld) { late.push([i, find(L)]); return; }
+    if (m.orig.ng && L < 0) return;   // ng: countryside scenery; loose.js groups it (kept out of the groupAt() lookups)
     if (m.orig.bld && find(i) !== i) { late.push([i, find(i)]); return; }
-    const p = parent(m);
+    const p = L === i ? -1 : parent(m);
     if (p >= 0) { late.push([i, find(p)]); return; }
     const c = canon(m.orig);
-    groups.push({ id: m.id, anchor: { x: c.cx, z: c.cz }, cols: [i], dx: 0, dz: 0, r: 0, s: 1, hide: false, label: m.orig.bld ? 'building' : m.orig.tree ? 'tree' : m.orig.brk === 'fence' || m.orig.brk === 'gate' || m.orig.brk === 'sign' ? m.orig.brk : c.kind === 'circle' ? 'post / round prop' : 'prop' });
+    groups.push({ id: m.id, anchor: { x: c.cx, z: c.cz }, cols: [i], dx: 0, dz: 0, r: 0, s: 1, hide: false, label: m.orig.bld ? 'building' : m.orig.tree ? 'tree' : m.orig.brk === 'fence' || m.orig.brk === 'gate' || m.orig.brk === 'sign' ? m.orig.brk : m.orig.nm ? m.orig.nm : c.kind === 'circle' ? 'post / round prop' : 'prop' });
     m.grp = groups.length - 1;
   });
   for (const [i, p] of late) { const g = colModel[p].grp; if (!g) continue; colModel[i].grp = g; groups[g].cols.push(i); }
   hashGroups();
+  findKids(buckets, late);
   findPads(buckets);
+  const oneG = new Map(); for (const [o, i] of lead) if (colModel[find(i)].grp) { const g = colModel[find(i)].grp; oneG.set(o, g); if (!colModel[i].orig.bld) groups[g].label = o.replace(/ -?\d+,-?\d+$/, ''); }
+  oneGroups = oneG;
+  findLoose(buckets, oneG, (m) => { const p = parent(m); return p >= 0 ? colModel[find(p)].grp : 0; });
+  decks = floorLinks(floors, oneG, bldAt);
+  const shOwner = shadowOwner();
   worldInfo.groups = groups.length - 1;
 
   // 2. tag geometry, find flat features
@@ -495,7 +559,7 @@ export function prepareWorld(buckets, ctx) {
       if (flat) {
         g = subdivide(g, 2.9); list[li] = g;
         const [ox, oz] = g.userData.o || [(x0 + x1) / 2, (z0 + z1) / 2];
-        const fg = g.userData.padG || (DECALS.has(key) && key !== 'shadow' && key !== 'shadowR' ? 0 : bldAt(ox, oz) || padAt(ox, oz, (x1 - x0) * (z1 - z0)));
+        const sh = key === 'shadow' || key === 'shadowR', fg = g.userData.padG || (g.userData.one && oneG.get(g.userData.one)) || (sh && shOwner(ox, oz)) || (DECALS.has(key) && key !== 'shadow' && key !== 'shadowR' ? 0 : bldAt(ox, oz) || padAt(ox, oz, (x1 - x0) * (z1 - z0)));
         const q = g.attributes.position, a = new Float32Array(q.count * 3);
         for (let i = 0; i < q.count; i++) { a[i * 3] = fg ? groups[fg].anchor.x : q.getX(i); a[i * 3 + 1] = fg ? groups[fg].anchor.z : q.getZ(i); a[i * 3 + 2] = fg ? -(fg + 1) : -1; }
         g.setAttribute('tanc', new THREE.BufferAttribute(a, 3));
@@ -503,7 +567,7 @@ export function prepareWorld(buckets, ctx) {
         worldInfo.flatGeos++;
       } else {
         const [ox, oz] = g.userData.o || [(x0 + x1) / 2, (z0 + z1) / 2];
-        const gi = groupAt(ox, oz), own = gi && colModel[groups[gi].cols[0]].orig.own;   // own: pieces keep their own ground anchor (field fences on hills)
+        const gi = g.userData.kidG || groupAt(ox, oz), own = gi && (g.userData.ownA || (groups[gi].cols.length && colModel[groups[gi].cols[0]].orig.own));   // own: pieces keep their own ground anchor (field fences on hills)
         const ax = gi && !own ? groups[gi].anchor.x : ox, az = gi && !own ? groups[gi].anchor.z : oz;
         const a = new Float32Array(n * 3);
         for (let i = 0; i < n; i++) { a[i * 3] = ax; a[i * 3 + 1] = az; a[i * 3 + 2] = gi; }
@@ -675,36 +739,63 @@ export function subdivide(g, maxE) {
 
 // ---------- after the world is built ----------
 const loose = [];       // world objects that are not merged geometry: { o, x, z, ry, g }
+let oneGroups = new Map(), kidSpots = null;
+/** The group a light, sprite or board at x,z goes with: the thing it was built with, a street lamp on that very spot, else groupAt. */
+function linkAt(x, z, one) {
+  if (one && oneGroups.has(one)) return oneGroups.get(one);
+  kidSpots ||= groups.map((G, g) => [G, g]).filter(([G]) => G && G.par0);
+  for (const [G, g] of kidSpots) if (Math.abs(G.anchor.x - x) < 0.05 && Math.abs(G.anchor.z - z) < 0.05) return g;
+  return groupAt(x, z);
+}
 const looseLights = []; // light / halo / flame entries: { L, x, z, g }
 /** Called by game.js once the world and its sprites exist. */
 export function initWorld(scene, o = {}) {
   for (const c of scene.children) {
     if (c.userData.noLift || c.isLight || c.isCamera) continue;
     const p = c.position; if (p.x === 0 && p.z === 0 && p.y === 0) continue;
-    const g = groupAt(p.x, p.z);
+    const g = linkAt(p.x, p.z, c.userData.one);
     if (g) c.userData.tg = { g, x: p.x, z: p.z, ry: c.rotation.y };
   }
-  for (const list of [o.lights || [], o.halos || [], o.flames || []]) for (const L of list) { const g = groupAt(L.x, L.z); if (g) looseLights.push({ L, x: L.x, z: L.z, g }); }
+  for (const list of [o.lights || [], o.halos || [], o.flames || []]) for (const L of list) { const g = linkAt(L.x, L.z, L.one); if (g) looseLights.push({ L, x: L.x, z: L.z, g }); }
 }
 const extra = [];
 /** Objects that are not direct scene children but sit in world space (e.g. halo sprites in a group at the origin): lift them too. */
 export function track(...objs) { for (const o of objs.flat()) extra.push(o); link(...objs); }
 /** Static world objects that should follow the movable group they stand in. */
-export function link(...objs) { for (const o of objs.flat()) { const g = groupAt(o.position.x, o.position.z); if (g) o.userData.tg = { g, x: o.position.x, z: o.position.z, ry: o.rotation.y }; } }
+export function link(...objs) { for (const o of objs.flat()) { const g = linkAt(o.position.x, o.position.z, o.userData.one); if (g) o.userData.tg = { g, x: o.position.x, z: o.position.z, ry: o.rotation.y }; } }
 
 // group transforms -> texture, colliders, lights
+let held = 0, heldG = false, heldC = false;
+/** Run many edits as one: the groups and colliders are rebuilt once, at the end (moving a whole wood at a time). */
+export function batch(fn) {
+  held++;
+  try { return fn(); } finally { if (!--held) { const g = heldG, c = heldC; heldG = heldC = false; if (g) applyGroups(); else if (c) applyColliders(); } }
+}
+let decks = [];   // loose.js floorLinks: walkable decks that go with their object
+function moveFloors() {
+  for (const d of decks) {
+    const G = groups[d.g], { f, f0 } = d, off = groupOff(G), [x, z] = off ? [1e6, 1e6] : groupPt(G, d.x, d.z), k = sc(G);
+    if (f0.hw !== undefined || f0.r !== undefined) {
+      f.cx = x; f.cz = z; if (f0.r !== undefined) f.r = f0.r * k; else { f.hw = f0.hw * k; f.hd = f0.hd * k; const a = Math.atan2(f0.s, f0.c) + G.r; f.c = Math.cos(a); f.s = Math.sin(a); }
+    } else if (f0.x0 !== undefined) { const q = Math.abs(Math.sin(G.r)) > 0.7, w = (q ? f0.z1 - f0.z0 : f0.x1 - f0.x0) / 2 * k, h = (q ? f0.x1 - f0.x0 : f0.z1 - f0.z0) / 2 * k; f.x0 = x - w; f.x1 = x + w; f.z0 = z - h; f.z1 = z + h; }
+    for (const t of ['top', 't0', 't1']) if (f0[t] !== undefined) f[t] = f0[t] * k;
+  }
+}
 export function applyGroups() {
+  if (held) { heldG = true; return; }
   for (let g = 1; g < groups.length && g < GW * GH; g++) {
     const G = groups[g];
     if (G.parent) {   // a painted mark rides on its pad: same transform (about its own anchor), plus its own nudge
       const P = groups[G.parent], [x, z] = groupPt(P, G.anchor.x, G.anchor.z);
       Object.assign(G, { dx: x - G.anchor.x + (G.odx || 0), dz: z - G.anchor.z + (G.odz || 0), r: P.r, s: P.s, sx: P.sx, sz: P.sz, sa: P.sa });
     }
-    const off = G.hide || G.broken || (G.parent && (groups[G.parent].hide || groups[G.parent].broken));
+    const off = groupOff(G);
     grpData[g * 4] = G.dx; grpData[g * 4 + 1] = G.dz; grpData[g * 4 + 2] = G.r; grpData[g * 4 + 3] = off ? -1 : sc(G);
     grpData2[g * 4] = G.sx || 1; grpData2[g * 4 + 1] = G.sz || 1; grpData2[g * 4 + 2] = Math.cos(G.sa || 0); grpData2[g * 4 + 3] = Math.sin(G.sa || 0);
+    grpData3[g * 4] = G.anchor.x; grpData3[g * 4 + 1] = G.anchor.z;
   }
-  groupTex.needsUpdate = true; groupTex2.needsUpdate = true;
+  groupTex.needsUpdate = groupTex2.needsUpdate = groupTex3.needsUpdate = true;
+  moveFloors();
   for (const e of looseLights) {
     if (e.off) continue;   // detached by the editor (moved by hand)
     const G = groups[e.g], k = sc(G); [e.L.x, e.L.z] = groupPt(G, e.x, e.z);
@@ -712,17 +803,21 @@ export function applyGroups() {
     if (e.L.i !== undefined) { if (G.hide || G.broken) { e.L._i ??= e.L.i; e.L.i = 0; } else if (e.L._i !== undefined) e.L.i = e.L._i; }
   }
   applyColliders();
+  let reach = 0; for (let g = 1; g < groups.length; g++) { const G = groups[g], d = Math.hypot(G.dx, G.dz); if (d > reach && !groupOff(G)) reach = d; }
+  for (const f of onGroups) f(reach);
 }
+export const onGroups = [];   // called (with the farthest any thing was moved, m) after the editor moved, removed or restored something
 /** The movable-group link of a light / halo / flame entry (null if it is not in a group). */
 export function lightLink(L) { return looseLights.find((e) => e.L === L) || null; }
 export const extraCols = [];   // added colliders: { id, q (canonical), prop }
 export function applyColliders() {
+  if (held) { heldC = true; return; }
   if (!COLS) return;
   COLS.length = 0;
   for (const m of colModel) {
     if (m.del) continue;
     const G = groups[m.grp];
-    if (G && (G.hide || G.broken)) continue;
+    if (groupOff(G)) continue;
     const q = liveCanon(m), e = toEngine(q, m.orig); e._m = m; COLS.push(e);
   }
   for (const a of extraCols) { const e = toEngine(a.q, { ...(a.flags || {}), ...(a.q.water ? { water: true } : {}) }); e._x = a; COLS.push(e); }

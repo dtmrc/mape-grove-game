@@ -34,6 +34,7 @@ import { dinerMats } from './diner.js';   // Rosie's Diner, stand-alone (2026-12
 import { MAIN_ST, mainStreetMats, shop as msShop, buildMainStreetDistrict } from './mainstreet.js';   // 2026-12-19: Main Street district
 import { freeAfterUpload } from './vfree.js';
 import { prepareWorld, makeGroundMesh, patchMaterial, floors, setFloorProvider, chunkOf, cullBounds, inTown, hillsAt, edgeRise, noise2, heightAt as terH, slopeAt as terSlope } from './terrain.js';
+import { onGroups } from './terrain.js';
 export { inTown };
 
 export const LIMIT = 300;      // playable half-size (x, z: ±LIMIT); the town itself is the old ±145 (terrain.js TOWN)
@@ -363,6 +364,15 @@ const DISTRICTS = [
 export function districtAt(x, z) { for (const [n, f] of DISTRICTS) if (f(x, z)) return n; return ''; }
 
 // ---------- props ----------
+/** Everything `fn` builds is one object for the editor (pieces, colliders, lights, decks, boards move and go together). */
+function asOne(name, fn) {
+  const m = dropMark(), L = [lights, halos, floors, SCENE ? SCENE.children : []], n = L.map((l) => l.length);
+  const out = fn();
+  for (let i = m.c; i < colliders.length; i++) colliders[i].one = name;
+  for (const [k, l] of Object.entries(buckets)) for (let i = m.b[k] ?? 0; i < l.length; i++) l[i].userData.one = name;
+  L.forEach((l, j) => { for (let i = n[j]; i < l.length; i++) (l[i].isObject3D ? l[i].userData : l[i]).one = name; });
+  return out;
+}
 function shadow(x, z, w, d, ry = 0, rect = false) {
   addS(plane(w, d), rect ? 'shadowR' : 'shadow', 0xffffff, x, 0.085 + Math.random() * 0.004, z, ry);
 }
@@ -521,7 +531,7 @@ function hydrant(x, z) {
 function trashCan(x, z, c = 0x3a4a5a) {
   addS(new THREE.CylinderGeometry(0.3, 0.26, 0.9, 10), 'plain', c, x, 0.45, z);
   addS(new THREE.CylinderGeometry(0.33, 0.33, 0.08, 10), 'plain', c, x, 0.93, z);
-  colliders.push({ cx: x, cz: z, r: 0.3, h: 1 });
+  colliders.push({ cx: x, cz: z, r: 0.3, h: 1, nm: 'trash can' });
 }
 function puddle(x, z, r) {
   const g = new THREE.CircleGeometry(r, 12); g.rotateX(-Math.PI / 2); g.scale(1, 1, 0.5 + Math.random() * 0.5);
@@ -557,11 +567,11 @@ function sawhorse(x, z, ry) {
 }
 function rock(x, z, s = 1, c = 0x8a8a84) {
   addS(new THREE.DodecahedronGeometry(0.6 * s, 0).scale(1, 0.6, 1), 'plain', c, x, 0.2 * s, z, rnd() * 6);
-  colliders.push({ cx: x, cz: z, r: 0.55 * s, h: 0.7 * s, top: 0.55 * s });
+  colliders.push({ cx: x, cz: z, r: 0.55 * s, h: 0.7 * s, top: 0.55 * s, nm: 'rock' });
 }
 function hay(x, z, ry = 0) {
   addS(new THREE.CylinderGeometry(0.75, 0.75, 1.3, 12).rotateZ(Math.PI / 2), 'plain', 0xd8b860, x, 0.75, z, ry);
-  colBox(x, z, 1.3, 1.5, 1.4, ry);
+  colBox(x, z, 1.3, 1.5, 1.4, ry, { nm: 'hay bale' });
 }
 
 // ---------- houses ----------
@@ -905,6 +915,8 @@ export function buildWorld(scene, T) {
     }
     list.length = 0;   // the merged copies are all that's needed: drop the per-piece source geometry
   }
+  // a thing dragged far from its chunk must not vanish when the camera looks away from where it used to stand
+  onGroups.push((reach) => { for (const m of worldChunks) { const s = m.geometry.boundingSphere; m.userData.r0 ??= s.radius; s.radius = m.userData.r0 + Math.max(0, reach - 10); } });
   gridBuild();
   return M;
 }
@@ -1449,9 +1461,9 @@ function buildLake(scene, T) {
   MAP.push({ t: 'poly', col: '#4a8ac8', pts: lakePts(1) });
   // dock on the north shore
   const dx = -20, dz0 = 64, dz1 = 82;
-  buildDock({ addS, boxUV, lights, halos, scene, animated }, dx, dz0, dz1); // dock.js: planks, pilings, rails, ladder, lantern, rowboat
+  asOne('dock', () => buildDock({ addS, boxUV, lights, halos, scene, animated }, dx, dz0, dz1)); // dock.js: planks, pilings, rails, ladder, lantern, rowboat
   places.dock = { x: dx, z: dz1 - 1 };
-  floors.push({ top: 0.35, x0: dx - 1.2, x1: dx + 1.2, z0: dz0, z1: dz1 + 0.1 }); // engine: walk on the dock
+  floors.push({ top: 0.35, x0: dx - 1.2, x1: dx + 1.2, z0: dz0, z1: dz1 + 0.1, one: 'dock' }); // engine: walk on the dock
   // water collider: one polygon that follows the shoreline, with a notch so the dock stays walkable
   {
     const shore = (a) => { const r = lakeR(a) * 0.97; return [LAKE.x + Math.cos(a) * LAKE.rx * r, LAKE.z + Math.sin(a) * LAKE.rz * r]; };
@@ -1469,8 +1481,8 @@ function buildLake(scene, T) {
     colliders.push(polyCollider(wp, 99, { water: true }));
   }
   // dock rails stop you walking off the sides into the water
-  for (const s of [-1, 1]) colliders.push({ x0: dx + s * 1.3 - 0.1, x1: dx + s * 1.3 + 0.1, z0: dz0 + 4, z1: dz1, h: 1 });
-  colliders.push({ x0: dx - 1.3, x1: dx + 1.3, z0: dz1, z1: dz1 + 0.2, h: 1 });
+  for (const s of [-1, 1]) colliders.push({ x0: dx + s * 1.3 - 0.1, x1: dx + s * 1.3 + 0.1, z0: dz0 + 4, z1: dz1, h: 1, one: 'dock' });
+  colliders.push({ x0: dx - 1.3, x1: dx + 1.3, z0: dz1, z1: dz1 + 0.2, h: 1, one: 'dock' });
   // reeds + lily pads
   for (let k = 0; k < 70; k++) {
     const a = rnd() * 6.283, r = lakeR(a) * (0.96 + rnd() * 0.1), x = LAKE.x + Math.cos(a) * LAKE.rx * r, z = LAKE.z + Math.sin(a) * LAKE.rz * r;
@@ -1541,7 +1553,8 @@ function buildLake(scene, T) {
 
 // ---------- Tracebench houses (houses.js): placing, lots ----------
 /** The stone monument entrance sign. */
-function placeSign(cx, cz, ry, o = {}) {
+function placeSign(cx, cz, ry, o = {}) { asOne(`stone sign ${Math.round(cx)},${Math.round(cz)}`, () => placeSign0(cx, cz, ry, o)); }
+function placeSign0(cx, cz, ry, o) {
   const F = frame(cx, cz, ry);
   addS(houseGeo('sign'), 'h_sign', 0xffffff, cx, 0, cz, ry); houseSpot('sign', cx, cz);
   for (const [x0, z0, x1, z1, h] of SIGN.cols) F.col((x0 + x1) / 2, (z0 + z1) / 2, x1 - x0, z1 - z0, Math.max(0.5, h), 0, h > 1.5 ? { bld: true, ...o } : { ng: true });
@@ -1549,7 +1562,8 @@ function placeSign(cx, cz, ry, o = {}) {
   F.light(0, 0.6, 2.2, 0xfff0d0, 0.5);
 }
 /** One Tracebench house at (cx,cz) facing ry. o.front: local z of the road edge (the driveway runs to it). */
-function placeHouse(id, cx, cz, ry, mirror = false, o = {}) {
+function placeHouse(id, cx, cz, ry, mirror = false, o = {}) { return asOne(`house ${Math.round(cx)},${Math.round(cz)}`, () => placeHouse0(id, cx, cz, ry, mirror, o)); }
+function placeHouse0(id, cx, cz, ry, mirror, o) {
   const H = HOUSES[id], F = frame(cx, cz, ry), mx = mirror ? -1 : 1;
   addS(houseGeo(id, mirror), 'h_' + id, 0xffffff, cx, 0, cz, ry); houseSpot(id, cx, cz);
   for (const [x0, z0, x1, z1, h] of H.cols) {
@@ -1756,13 +1770,15 @@ function buildFarm() {
       }
     }
     // scarecrow keeping watch
+    asOne('scarecrow', () => {
     const F = frame(42, -61, 0);
     F.box(0, 1.2, 0, 0.12, 2.4, 0.12, 'wood', 0xffffff); F.box(0, 1.9, 0, 1.8, 0.1, 0.1, 'wood', 0xffffff);
     F.box(0, 1.6, 0, 0.7, 0.8, 0.35, 'plain', 0x3a5a8a); F.geo(new THREE.SphereGeometry(0.28, 6, 5), 'plain', 0xd8c890, 0, 2.3, 0);
     F.geo(new THREE.ConeGeometry(0.5, 0.4, 8), 'plain', 0x8a6a3a, 0, 2.65, 0); F.post(0, 0, 0.2, 2.4);
+    });
   }
   // the water tower: tallest thing in town, red light blinking on top
-  {
+  asOne('water tower', () => {
     const cx = 20, cz = -70, F = frame(cx, cz, 0);
     for (let k = 0; k < 4; k++) {
       const a = k * Math.PI / 2 + Math.PI / 4, g = new THREE.CylinderGeometry(0.25, 0.35, 16, 6);
@@ -1789,7 +1805,7 @@ function buildFarm() {
     halos.push({ x: cx, y: 25.4, z: cz, s: 2.5, c: 0xff3030 });
     F.box(0, 0.2, 0, 9, 0.4, 9, 'plain', 0x9a9a94); F.floor(0, 0, 9, 9, 0.4); // engine: stand on the tower pad
     places.tower = { x: cx + 2, z: cz + 6 };
-  }
+  });
   // fence lines along Old Mill
   fence(-6, -104, -6, -100, 1.1, 0xe8e0d0);
   for (const [x, z] of [[-14, -58], [-4, -64], [14, -98], [26, -56]]) tree(x, z, 1.2 + rnd() * 0.4, { kind: 'round' });
@@ -2506,7 +2522,7 @@ function buildWildWoods(R, r) {
     for (let k = -2; k <= 2; k++) {
       const x = fx - tz * k * 1.45 + r(-0.2, 0.2), z = fz + tx * k * 1.45 + r(-0.2, 0.2), sz = r(0.5, 0.65);
       addS(new THREE.CylinderGeometry(sz, sz * 1.15, 0.5, 7), 'plain', 0x8a867c, x, 0.17, z, R() * 6);
-      colliders.push({ cx: x, cz: z, r: sz, h: 0.42, top: 0.42, ng: true, nf: true });
+      colliders.push({ cx: x, cz: z, r: sz, h: 0.42, top: 0.42, ng: true, nf: true, nm: 'stepping stone' });
     } }
   // rock outcrops wherever the ground is steep (ravine walls, the hills' rock benches, the creek's cut)
   let n = 0;
@@ -2519,7 +2535,7 @@ function buildWildWoods(R, r) {
     const e = 1, gx = approxH(px + e, pz) - approxH(px - e, pz), gz = approxH(px, pz + e) - approxH(px, pz - e), ry = Math.atan2(gx, gz) + Math.PI / 2;   // long side along the contour
     const s = r(0.8, 1.4) * (sl > 1.3 ? 1.2 : 1), sink = Math.min(1.2, sl) * 0.45 * s;
     addS(new THREE.DodecahedronGeometry(0.6 * s, 0).scale(r(1.4, 2.0), r(0.7, 1.0), r(0.9, 1.2)), 'plain', [0x6e6a62, 0x77736b, 0x66625a, 0x7e7a70][(R() * 4) | 0], px, 0.3 * s - sink, pz, ry);
-    colliders.push({ cx: px, cz: pz, r: 0.8 * s, h: Math.max(0.3, 0.5 * s - sink), top: Math.max(0.3, 0.5 * s - sink), ng: true, nf: true });
+    colliders.push({ cx: px, cz: pz, r: 0.8 * s, h: Math.max(0.3, 0.5 * s - sink), top: Math.max(0.3, 0.5 * s - sink), ng: true, nf: true, nm: 'rock' });
     n++;
   }
   // boulders along the ravine floor's edges and the creek's banks
@@ -2529,7 +2545,7 @@ function buildWildWoods(R, r) {
     if (Math.max(Math.abs(x), Math.abs(z)) > LIMIT - 2 || distToPath(x, z, HOLLOW_TRAIL, 4) < 3.5) continue;
     const s = r(0.6, onRav ? 1.7 : 1.1);
     addS(new THREE.DodecahedronGeometry(0.6 * s, 0).scale(1.1, 0.75, 1), 'plain', 0x7a766c, x, 0.15 * s, z, R() * 6);
-    colliders.push({ cx: x, cz: z, r: 0.6 * s, h: 0.55 * s, top: 0.55 * s, ng: true, nf: true });
+    colliders.push({ cx: x, cz: z, r: 0.6 * s, h: 0.55 * s, top: 0.55 * s, ng: true, nf: true, nm: 'boulder' });
   }
 }
 /** Ground paint for the woods (ground.js calls it once the terrain is built): bare rock on steep ground, dirt on

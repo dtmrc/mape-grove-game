@@ -41,6 +41,13 @@ export const MORE_PROPS = {
   pline: { label: 'Painted line', cat: 'Surfaces', col: null, surf: { w: 5, d: 0.14, y: 0.075, fg: '#f0f0f0' } },
   wallsign: { label: 'Sign board', cat: 'Signs', col: null, text: 'OPEN', surf: { w: 2.4, d: 0.6, y: 2.6, bg: '#1f3a6a', fg: '#ffffff' } },
 };
+// ready-made pads on the shelf, matching the map's own paving (diet, 2026-12-22: "option to spawn asphalt pads ... check the
+// pad in rosie's and the main street buildings"): texture + the tint the map gives it
+export const PAD_PRESETS = {
+  'patch:asphalt': { label: 'Asphalt pad (Main Street alleys)', k: 'asphalt', c: '#c8c8c8', w: 12, d: 8 },
+  'patch:rd_lot': { label: "Asphalt pad (Rosie's lot)", k: 'rd_lot', c: '#ffffff', w: 12, d: 8 },
+  'patch:ms_walk': { label: 'Paving pad (Main Street walks)', k: 'ms_walk', c: '#e8e0d4', w: 6, d: 4 },
+};
 // painted decals (hard pixels, transparent around); the Decal prop can also show any graffiti/poster, Claude texture or sprite
 export const DECALS = { 'dc:oil': 'Oil stain', 'dc:manhole': 'Manhole', 'dc:drain': 'Storm drain', 'dc:crack': 'Cracks', 'dc:arrow': 'Road arrow', 'dc:stop': 'STOP (road paint)', 'dc:park': 'Parking P', 'dc:hop': 'Hopscotch', 'dc:leaves': 'Leaf litter', 'dc:puddle': 'Puddle' };
 
@@ -113,10 +120,11 @@ function paintMat(c) {
 export function buildSurface(type, g, p, ctx) {
   const d0 = MORE_PROPS[type].surf, k = p.k || d0.k, w = +p.w || d0.w, d = +p.d || d0.d, y = p.y !== undefined ? +p.y : d0.y;
   if (type === 'patch') {
-    const gt = k.startsWith('gt:'), ts = gt ? 0.5 : k === 'grass' ? 1 / 6 : 0.2;
+    const gt = k.startsWith('gt:'), ts = gt || k === 'rd_lot' || k === 'ms_walk' || k === 'ms_trim' ? 0.5 : k === 'grass' ? 1 / 6 : 0.2;
     const geo = new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), uv = geo.attributes.uv;
     for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * w * ts, uv.getY(i) * d * ts);
-    const c = new Float32Array(geo.attributes.position.count * 3).fill(1); geo.setAttribute('color', new THREE.BufferAttribute(c, 3));
+    const tc = new THREE.Color(p.c || '#ffffff'), c = new Float32Array(geo.attributes.position.count * 3); for (let i = 0; i < c.length; i += 3) { c[i] = tc.r; c[i + 1] = tc.g; c[i + 2] = tc.b; }
+    geo.setAttribute('color', new THREE.BufferAttribute(c, 3));
     const m = new THREE.Mesh(geo, ctx.clean(k)); m.position.y = y; g.add(m); return true;
   }
   if (type === 'sidewalk') {   // paving with a kerb on its front (+z, the road side); the editor snaps it to road edges and to other pieces

@@ -15,7 +15,7 @@ import * as TER from './terrain.js';
 import { NODES, EDGES, districtAt, signs as SIGNS, restyleSign } from './world.js';
 import * as RD from './roads.js';
 import * as GR from './ground.js';
-import { MORE_PROPS, buildMore, buildSurface, DECALS } from './editprops.js';
+import { MORE_PROPS, buildMore, buildSurface, DECALS, PAD_PRESETS } from './editprops.js';
 import { makeGen } from './editorgen.js';
 
 const STYLE = `
@@ -352,16 +352,18 @@ export function makeDev(o) {
       const px = r.left + (_v.x * 0.5 + 0.5) * r.width, py = r.top + (-_v.y * 0.5 + 0.5) * r.height;
       _v2.set(m.position.x + Math.cos(m.rotation.y) * sg.w / 2 * m.scale.x, m.position.y, m.position.z - Math.sin(m.rotation.y) * sg.w / 2 * m.scale.x).project(camera);
       const half = Math.max(16, Math.hypot(r.left + (_v2.x * 0.5 + 0.5) * r.width - px, r.top + (-_v2.y * 0.5 + 0.5) * r.height - py));
-      const dd = Math.hypot(px - sx, py - sy); if (dd < half && dd < bd) { bd = dd; best = sg; }
+      _v2.set(m.position.x, m.position.y + sg.h / 2 * m.scale.y, m.position.z).project(camera);
+      const hv = Math.max(12, Math.abs(r.top + (-_v2.y * 0.5 + 0.5) * r.height - py) + 4);   // the board's own box on screen, not a circle as wide as it
+      const dd = Math.hypot(px - sx, py - sy); if (Math.abs(px - sx) < half && Math.abs(py - sy) < hv && dd < bd) { bd = dd; best = sg; }
     }
     return best ? { kind: 'sign', sg: best } : null;
   }
-  const SURF_F = ['k', 'w', 'd', 'y', 'bg', 'fg', 'wall'];
+  const SURF_F = ['k', 'c', 'w', 'd', 'y', 'bg', 'fg', 'wall'];
   const surfOf = (p) => { const o = {}; for (const f of SURF_F) if (p[f] !== undefined && p[f] !== null && p[f] !== '') o[f] = typeof p[f] === 'number' ? r2(p[f]) : p[f]; return o; };
   const stretchedG = (Q) => (Q.sx || 1) !== 1 || (Q.sz || 1) !== 1;
   function serializeEdits() {
     const groups = {}, cols = {};
-    for (let g = 1; g < TER.groups.length; g++) { const Q = TER.groups[g]; if (Q.parent) { if (Q.odx || Q.odz || Q.hide) groups[Q.id] = { o: [r2(Q.odx || 0), r2(Q.odz || 0)], hide: Q.hide ? 1 : 0 }; continue; } if (Q.dx || Q.dz || Q.r || Q.hide || (Q.s || 1) !== 1 || stretchedG(Q)) groups[Q.id] = { dx: r2(Q.dx), dz: r2(Q.dz), r: r4(Q.r), s: r4(Q.s || 1), hide: Q.hide ? 1 : 0, ...(stretchedG(Q) ? { sx: r4(Q.sx), sz: r4(Q.sz), sa: r4(Q.sa || 0) } : {}) }; }
+    for (let g = 1; g < TER.groups.length; g++) { const Q = TER.groups[g], det = Q.par0 && !Q.parent; if (Q.parent) { if (Q.odx || Q.odz || Q.hide) groups[Q.id] = { o: [r2(Q.odx || 0), r2(Q.odz || 0)], hide: Q.hide ? 1 : 0 }; continue; } if (det || Q.dx || Q.dz || Q.r || Q.hide || (Q.s || 1) !== 1 || stretchedG(Q)) groups[Q.id] = { dx: r2(Q.dx), dz: r2(Q.dz), r: r4(Q.r), s: r4(Q.s || 1), hide: Q.hide ? 1 : 0, ...(det ? { det: 1 } : {}), ...(stretchedG(Q) ? { sx: r4(Q.sx), sz: r4(Q.sz), sa: r4(Q.sa || 0) } : {}) }; }
     for (const m of TER.colModel) if (m.del) cols[m.id] = { del: 1 }; else if (m.ov) cols[m.id] = roundQ(m.ov);
     const B = {}; for (const [id, b] of Object.entries(bps)) B[id] = { name: b.name, solid: b.solid !== false, parts: b.parts.map(roundQ) };
     const roads = roadsDoc(), lts = lightsDoc();
@@ -418,9 +420,9 @@ export function makeDev(o) {
   function applyEdits(e) {
     e = e || {};
     applyRoads(e.roads);
-    for (let g = 1; g < TER.groups.length; g++) Object.assign(TER.groups[g], { dx: 0, dz: 0, r: 0, s: 1, sx: 1, sz: 1, sa: 0, hide: false, odx: 0, odz: 0 });
+    for (let g = 1; g < TER.groups.length; g++) Object.assign(TER.groups[g], TER.groups[g].par0 ? { parent: TER.groups[g].par0 } : {}, { dx: 0, dz: 0, r: 0, s: 1, sx: 1, sz: 1, sa: 0, hide: false, odx: 0, odz: 0 });
     const byId = new Map(TER.groups.slice(1).map((Q) => [Q.id, Q]));
-    for (const [id, v] of Object.entries(e.groups || {})) { const Q = byId.get(id); if (Q && Q.parent) { Q.odx = +(v.o && v.o[0]) || 0; Q.odz = +(v.o && v.o[1]) || 0; Q.hide = !!v.hide; } else if (Q) Object.assign(Q, { dx: +v.dx || 0, dz: +v.dz || 0, r: +v.r || 0, s: +v.s || 1, sx: +v.sx || 1, sz: +v.sz || 1, sa: +v.sa || 0, hide: !!v.hide }); }
+    for (const [id, v] of Object.entries(e.groups || {})) { const Q = byId.get(id); if (Q && Q.par0 && v.det) Q.parent = 0; if (Q && Q.parent) { Q.odx = +(v.o && v.o[0]) || 0; Q.odz = +(v.o && v.o[1]) || 0; Q.hide = !!v.hide; } else if (Q) Object.assign(Q, { dx: +v.dx || 0, dz: +v.dz || 0, r: +v.r || 0, s: +v.s || 1, sx: +v.sx || 1, sz: +v.sz || 1, sa: +v.sa || 0, hide: !!v.hide }); }
     const cm = new Map(TER.colModel.map((m) => [m.id, m]));
     for (const m of TER.colModel) { m.del = false; m.ov = null; }
     for (const [id, v] of Object.entries(e.cols || {})) { const m = cm.get(id); if (!m) continue; if (v.del) m.del = true; else m.ov = unpackQ(v); }
@@ -588,6 +590,7 @@ export function makeDev(o) {
   }
   let overlayDirty = true, overlayT = 0;
   function dirtyOverlay() { overlayDirty = true; }
+  let shadowT = 0; TER.onGroups.push(() => { clearTimeout(shadowT); shadowT = setTimeout(() => o.redrawShadows && o.redrawShadows(), 150); });   // the cached sun shadows follow an edit
   TER.onChange.push(() => { overlayT = Math.max(overlayT, 0.25); });
   function colColor(m, hidden) { const c = m.orig || {}; return hidden ? 0xff4040 : c.water ? 0x3a8aff : c.bld ? 0xffa030 : c.tree ? 0x40e080 : c.r !== undefined ? 0x40e0ff : 0xffe060; }
   function rebuildColliders() {
@@ -614,8 +617,7 @@ export function makeDev(o) {
     setLines(lightL, P2, C2);
   }
   function selShape(s, P2, C2) {
-    if (s.kind === 'group' && TER.groups[s.g].pad) shapeLines(TER.padRect(s.g), P2, C2, 0x9fe0ff, 8);
-    else if (s.kind === 'group') for (const i of TER.groups[s.g].cols) { const m = TER.colModel[i]; if (!m.del) shapeLines(TER.liveCanon(m), P2, C2, 0x9fe0ff, 8); }
+    if (s.kind === 'group') for (const q of TER.groupShapes(s.g)) shapeLines(q, P2, C2, 0x9fe0ff, 8);
     else if (s.kind === 'col') shapeLines(TER.liveCanon(s.m), P2, C2, 0x9fe0ff, 8);
     else if (s.kind === 'added') shapeLines(s.a.q, P2, C2, 0x9fe0ff, 8);
     else if (s.kind === 'prop') shapeLines(propShape(s.p), P2, C2, 0x9fe0ff, 8);
@@ -629,8 +631,7 @@ export function makeDev(o) {
       if (pt) { const q = partWorld(pt); shapeLines(q, P2, C2, 0xffffff, 99, q.y0); }
     } else if (s) {
       if (s.kind === 'multi' || s.kind === 'sign') for (const it of s.kind === 'multi' ? s.items : [s]) selShape(it, P2, C2);
-      else if (s.kind === 'group' && TER.groups[s.g].pad) shapeLines(TER.padRect(s.g), P2, C2, 0xffffff, 8);
-      else if (s.kind === 'group') for (const i of TER.groups[s.g].cols) { const m = TER.colModel[i]; if (!m.del) shapeLines(TER.liveCanon(m), P2, C2, 0xffffff, 8); }
+      else if (s.kind === 'group') for (const q of TER.groupShapes(s.g)) shapeLines(q, P2, C2, 0xffffff, 8);
       else if (s.kind === 'col') shapeLines(TER.liveCanon(s.m), P2, C2, 0xffffff, 8);
       else if (s.kind === 'added') shapeLines(s.a.q, P2, C2, 0xffffff, 8);
       else if (s.kind === 'prop') shapeLines(propShape(s.p), P2, C2, 0xffffff, 8);
@@ -726,21 +727,58 @@ export function makeDev(o) {
   // Every thing under (or within 0.9 m of) the point, best first: things the point is inside, smallest first, then the
   // ground pads under it (smallest first), then near misses by distance. A repeat click on the same spot steps down
   // this list, so a pad under a building or a bench can be reached (diet, 2026-12-21: "issues selecting items like pads").
-  function pickAll(pt, mode) {
-    const hits = [], seen = new Set();
-    const consider = (q, sel, pad) => { const d = distTo(q, pt.x, pt.z); if (d >= 0.9) return; const key = sel.kind + ':' + (sel.g ?? sel.m?.id ?? sel.a?.id ?? (sel.p ? props.indexOf(sel.p) : '')); if (seen.has(key)) { const o = hits.find((h) => h.key === key); if (o && d < o.d) { o.d = d; o.a = Math.min(o.a, qArea(q)); } return; } seen.add(key); hits.push({ sel, d, a: qArea(q), pad, key }); };
+  // Things standing up are picked by where the cursor's ray enters their volume (diet, 2026-12-22: clicking a dumpster picked
+  // the wall behind it, because only the ground point under the cursor counted). Removed things come last (click = restore).
+  const crown = (m, q) => { const s = q.r / 0.4; return { kind: 'circle', cx: q.cx, cz: q.cz, r: 1.3 * s, h: (m.orig.top || 5 * s) - 0.4 * s, y0: 1.7 * s }; };   // a tree is picked by its crown too
+  function rayEnter(q) {   // distance along the current ray to the upright shape q, or -1
+    if (!(q.h > 0.25) || q.h > 30 || q.water) return -1;
+    const o = ray.ray.origin, d = ray.ray.direction, y0 = TER.heightAt(q.cx, q.cz); let a = 0, b = 1e9;
+    const slab = (p, v, lo, hi) => { if (Math.abs(v) < 1e-9) { if (p < lo || p > hi) b = -1; return; } const t0 = (lo - p) / v, t1 = (hi - p) / v; a = Math.max(a, Math.min(t0, t1)); b = Math.min(b, Math.max(t0, t1)); };
+    slab(o.y, d.y, y0 + (q.y0 || 0), y0 + q.h);
+    if (q.kind === 'circle') {
+      const x = o.x - q.cx, z = o.z - q.cz, A = d.x * d.x + d.z * d.z || 1e-9, B = x * d.x + z * d.z, D = B * B - A * (x * x + z * z - q.r * q.r); if (D < 0) return -1;
+      a = Math.max(a, (-B - Math.sqrt(D)) / A); b = Math.min(b, (-B + Math.sqrt(D)) / A);
+    } else if (q.kind === 'box') {
+      const c = Math.cos(q.rot || 0), s = Math.sin(q.rot || 0), x = o.x - q.cx, z = o.z - q.cz;
+      slab(x * c - z * s, d.x * c - d.z * s, -q.w / 2, q.w / 2); slab(x * s + z * c, d.x * s + d.z * c, -q.d / 2, q.d / 2);
+    } else return -1;
+    return b >= a && a > 0.01 ? a : -1;
+  }
+  function pickAll(pt, mode, sx, sy) {
+    const hits = [], seen = new Set(), vol = new Map(); if (sx !== undefined) setRay(sx, sy);
+    const consider = (q, sel, pad, rayOnly) => {
+      const key = sel.kind + ':' + (sel.g ?? sel.m?.id ?? sel.a?.id ?? (sel.p ? props.indexOf(sel.p) : ''));
+      if (sx !== undefined && !pad) { const t = rayEnter(q); if (t > 0 && t < (vol.get(key) ?? 1e9)) { vol.set(key, t); if (!seen.has(key)) { seen.add(key); hits.push({ sel, d: 1, a: qArea(q), pad, key }); } } }
+      if (rayOnly) return;
+      const d = distTo(q, pt.x, pt.z); if (d >= 0.9) return; if (seen.has(key)) { const o = hits.find((h) => h.key === key); if (o && d < o.d) { o.d = d; o.a = Math.min(o.a, qArea(q)); } return; } seen.add(key); hits.push({ sel, d, a: qArea(q), pad, key }); };
     if (mode === 'water') for (const { q, src } of GR.waterPolys()) consider(q, src.q ? { kind: 'added', a: src } : { kind: 'col', m: src });
     else {
       const objs = mode === 'obj' || mode === 'obj+', withProps = objs || mode === 'col+', withAdded = mode !== 'obj';
       if (withProps) for (const p of props) consider(propShape(p), { kind: 'prop', p });
       if (withAdded) for (const a of TER.extraCols) if (!a.prop) consider(a.q, { kind: 'added', a });
-      for (const m of TER.colModel) { if (m.del) continue; consider(TER.liveCanon(m), objs && m.grp ? { kind: 'group', g: m.grp } : { kind: 'col', m }); }
+      const R = Math.max(160, cam.dist * 1.5), far = (x, z) => Math.abs(x - cam.x) > R || Math.abs(z - cam.z) > R;
+      for (const m of TER.colModel) {
+        const Q = objs && m.grp && TER.groups[m.grp]; if (m.del || (Q && Q.box)) continue;
+        const q = TER.liveCanon(m), sel = Q ? { kind: 'group', g: m.grp } : { kind: 'col', m }; if (far(q.cx, q.cz)) continue;
+        consider(q, sel); if (Q && m.orig.tree && q.kind === 'circle') consider(crown(m, q), sel, false, true);
+      }
+      if (objs) for (let g = 1; g < TER.groups.length; g++) {   // things without a collider, or whose colliders were all removed
+        const Q = TER.groups[g]; if (Q.pad || (!Q.box && Q.cols.some((i) => !TER.colModel[i].del))) continue;
+        for (const q of TER.groupShapes(g)) if (!far(q.cx, q.cz)) consider(q, { kind: 'group', g });
+      }
       if (objs) for (const gi of TER.pads) { const q = TER.padRect(gi); if (q && distTo(q, pt.x, pt.z) === 0) consider(q, { kind: 'group', g: gi }, true); }
       if (objs) for (const gi of TER.lines) { const Q = TER.groups[gi], q = TER.padRect(gi); if (q && !(Q.parent && TER.groups[Q.parent].hide) && distTo(q, pt.x, pt.z) < 0.3) { consider({ ...q, kind: 'box', w: Math.max(q.w, 0.6), d: Math.max(q.d, 0.6) }, { kind: 'group', g: gi }, true); } }
     }
-    const rank = (h) => (h.d > 0 ? 2 : h.pad ? 1 : 0);
-    hits.sort((x, y) => rank(x) - rank(y) || (rank(x) === 2 ? x.d - y.d : x.a - y.a));
-    return hits.map((h) => h.sel);
+    const gone = (h) => h.sel.kind === 'group' && TER.groupOff(TER.groups[h.sel.g]);
+    const rank = (h) => (gone(h) ? 4 : vol.has(h.key) ? 0 : h.d > 0 ? 3 : h.pad ? 2 : 1);
+    hits.sort((x, y) => rank(x) - rank(y) || (rank(x) === 0 ? vol.get(x.key) - vol.get(y.key) : rank(x) === 3 ? x.d - y.d : x.a - y.a));
+    const out = hits.map((h) => h.sel); out.hitT = hits.length ? vol.get(hits[0].key) ?? 1e9 : 1e9; return out;
+  }
+  // What a click picks, best first: signs and things. A sign hidden behind a nearer thing comes after it.
+  function clickList(pt, sx, sy) {
+    const list = pickAll(pt, pickMode(), sx, sy), sg = signsOn() && signPick(sx, sy); if (!sg) return list;
+    const P = sg.sg.mesh.position, t = camera.position.distanceTo(_v.set(P.x, P.y, P.z)), at = list.hitT < t - Math.max(2, sg.sg.w / 2 + 0.5) ? 1 : 0;
+    list.splice(at, 0, sg); return list;
   }
   function pick(pt, mode) {
     let best = null, bd = 0.9, ba = 1e9;
@@ -784,11 +822,14 @@ export function makeDev(o) {
   }
 
   // ---------------- selection edits ----------------
+  // picked together with the building or lot it rides on: moving that one already moves it
+  const rides = (it, items) => it.kind === 'group' && !!TER.groups[it.g].parent && items.some((o) => o.kind === 'group' && o.g === TER.groups[it.g].parent);
+  const riders = (items) => { const sel = new Set(items.filter((o) => o.kind === 'group').map((o) => o.g)); return (it) => it.kind === 'group' && !!TER.groups[it.g].parent && sel.has(TER.groups[it.g].parent); };
   function moveSel(dx, dz) {
     const s = S.sel; if (!s) return;
-    if (s.kind === 'multi') { for (const it of s.items) { S.sel = it; if (it.kind === 'light') { detachLight(it.L); it.L.x += dx; it.L.z += dz; syncLight(it.L); lightsChanged(); } else moveSel(dx, dz); } S.sel = s; dirtyOverlay(); return; }
+    if (s.kind === 'multi') { const rd = riders(s.items); TER.batch(() => { for (const it of s.items) { if (rd(it)) continue; S.sel = it; if (it.kind === 'light') { detachLight(it.L); it.L.x += dx; it.L.z += dz; syncLight(it.L); lightsChanged(); } else moveSel(dx, dz); } }); S.sel = s; dirtyOverlay(); return; }
     if (s.kind === 'sign') { const o = signOv(s.sg); o.dx = (o.dx || 0) + dx; o.dz = (o.dz || 0) + dz; syncSign(s.sg); }
-    else if (s.kind === 'group') { const Q = TER.groups[s.g]; if (Q.parent) { Q.odx = (Q.odx || 0) + dx; Q.odz = (Q.odz || 0) + dz; } else { Q.dx += dx; Q.dz += dz; } TER.applyGroups(); }
+    else if (s.kind === 'group') { const Q = TER.ownGroup(TER.groups[s.g]); if (Q.parent) { Q.odx = (Q.odx || 0) + dx; Q.odz = (Q.odz || 0) + dz; } else { Q.dx += dx; Q.dz += dz; } TER.applyGroups(); }
     else if (s.kind === 'col') { const q = TER.liveCanon(s.m); q.cx += dx; q.cz += dz; s.m.ov = TER.unxformCanon(q, TER.groups[s.m.grp]); TER.applyColliders(); }
     else if (s.kind === 'added') { s.a.q.cx += dx; s.a.q.cz += dz; TER.applyColliders(); }
     else if (s.kind === 'prop') { s.p.x += dx; s.p.z += dz; syncProp(s.p); TER.applyColliders(); }
@@ -798,15 +839,17 @@ export function makeDev(o) {
     const s = S.sel; if (!s) return;
     if (s.kind === 'multi') {   // the whole group turns around its middle, each thing turns with it
       const c = selAnchor(), co = Math.cos(da), si = Math.sin(da);
-      for (const it of s.items) {
+      const rd = riders(s.items);
+      TER.batch(() => { for (const it of s.items) {
+        if (rd(it)) continue;
         S.sel = it; const a = selAnchor(), ox = a.x - c.x, oz = a.z - c.z, nx = ox * co + oz * si, nz = -ox * si + oz * co;
         if (it.kind === 'light') { detachLight(it.L); it.L.x = c.x + nx; it.L.z = c.z + nz; syncLight(it.L); lightsChanged(); }
         else { moveSel(c.x + nx - a.x, c.z + nz - a.z); rotSel(da); }
-      }
+      } });
       S.sel = s; dirtyOverlay(); return;
     }
     if (s.kind === 'sign') { const o = signOv(s.sg); o.r = (o.r || 0) + da; syncSign(s.sg); }
-    else if (s.kind === 'group') { if (!TER.groups[s.g].parent) TER.groups[s.g].r += da; TER.applyGroups(); }   // painted marks turn with their pad
+    else if (s.kind === 'group') { if (!TER.ownGroup(TER.groups[s.g]).parent) TER.groups[s.g].r += da; TER.applyGroups(); }   // painted marks turn with their pad
     else if (s.kind === 'col') { const q = TER.liveCanon(s.m); if (q.kind !== 'circle') q.rot = (q.rot || 0) + da; s.m.ov = TER.unxformCanon(q, TER.groups[s.m.grp]); TER.applyColliders(); }
     else if (s.kind === 'added') { if (s.a.q.kind !== 'circle') s.a.q.rot = (s.a.q.rot || 0) + da; TER.applyColliders(); }
     else if (s.kind === 'prop') { s.p.r += da; syncProp(s.p); TER.applyColliders(); }
@@ -865,7 +908,7 @@ export function makeDev(o) {
     if (cut && (it.kind === 'group' || it.kind === 'sign')) return { kind: 'move', sel: it };
     if (it.kind === 'group' && TER.groups[it.g].pad) {
       const Q = TER.groups[it.g], q = groupBox(it.g).q;
-      return { kind: 'prop', type: 'patch', r: q.rot || 0, s: 1, extra: { k: Q.id.split(':')[1], w: +q.w.toFixed(2), d: +q.d.toFixed(2) } };
+      return { kind: 'prop', type: 'patch', r: q.rot || 0, s: 1, extra: { k: Q.id.split(':')[1], c: Q.tint, w: +q.w.toFixed(2), d: +q.d.toFixed(2) } };
     }
     if (it.kind === 'sign') { const sg = it.sg, o = sg.ov || {}; return { kind: 'prop', type: 'wallsign', t: o.t ?? sg.text, r: sg.mesh.rotation.y + (o.r || 0), s: o.s || 1, extra: { w: +(sg.w || 2.4).toFixed(2), d: +(sg.h || 0.6).toFixed(2), y: +sg.mesh.position.y.toFixed(2), bg: o.bg || sg.bg, fg: o.fg || sg.fg } }; }
     return null;   // a building on Copy, a light
@@ -875,7 +918,7 @@ export function makeDev(o) {
     const out = [], skipped = [];
     for (const it of sels) { S.sel = it; const a = selAnchor(), c = clipItem(it, cut); if (c && a) out.push({ ...c, x: a.x, z: a.z }); else skipped.push(it); }
     S.sel = sels.length === 1 ? sels[0] : { kind: 'multi', items: sels };
-    if (!out.length) { toast && toast(sels.some((i) => i.kind === 'group') ? "Buildings can't be copied, only cut and pasted (moved)" : 'Nothing here can be copied'); return false; }
+    if (!out.length) { toast && toast(sels.some((i) => i.kind === 'group') ? "Things built into the map can't be copied, only cut and pasted (moved)" : 'Nothing here can be copied'); return false; }
     const cx = out.reduce((a, c) => a + c.x, 0) / out.length, cz = out.reduce((a, c) => a + c.z, 0) / out.length;
     for (const c of out) { c.ox = c.x - cx; c.oz = c.z - cz; delete c.x; delete c.z; }
     clip = { type: out[0].type || (out[0].kind === 'col' ? 'collider' : 'building'), items: out };
@@ -892,7 +935,7 @@ export function makeDev(o) {
       TER.applyGroups(); S.sel = null; markDirty('e'); dirtyOverlay();
     }
     const what = out.length > 1 ? `${out.length} things` : clipLabel();
-    toast && toast((cut ? 'Cut ' : 'Copied ') + what + (skipped.length ? ` (${skipped.length} can't be copied: buildings only cut and paste)` : '') + '. Ctrl+V pastes at the cursor');
+    toast && toast((cut ? 'Cut ' : 'Copied ') + what + (skipped.length ? ` (${skipped.length} can't be copied, only cut and pasted)` : '') + '. Ctrl+V pastes at the cursor');
     renderPanel(); return true;
   }
   const clipLabel = () => !clip ? '' : clip.items.length > 1 ? `${clip.items.length} things` : clip.items[0].kind === 'col' ? 'collider' : clip.items[0].kind === 'move' ? (clip.items[0].sel.kind === 'sign' ? 'sign' : TER.groups[clip.items[0].sel.g].label) : propLabel(clip.items[0].type);
@@ -903,7 +946,13 @@ export function makeDev(o) {
       if (it.kind === 'col') { const a = { id: 'add' + nid(), q: { ...JSON.parse(JSON.stringify(it.q)), cx: tx, cz: tz } }; TER.extraCols.push(a); sel.push({ kind: 'added', a }); continue; }
       if (it.kind === 'move') {
         const m = it.sel;
-        if (m.kind === 'group') { const Q = TER.groups[m.g]; Q.hide = false; Q.dx += tx - (Q.anchor.x + Q.dx); Q.dz += tz - (Q.anchor.z + Q.dz); }
+        if (m.kind === 'group') {
+          const Q = TER.groups[m.g]; Q.hide = false;
+          if (!rides(m, items.filter((i) => i.kind === 'move').map((i) => i.sel))) {
+            TER.ownGroup(Q); const mx = tx - (Q.anchor.x + Q.dx), mz = tz - (Q.anchor.z + Q.dz);
+            if (Q.parent) { Q.odx = (Q.odx || 0) + mx; Q.odz = (Q.odz || 0) + mz; } else { Q.dx += mx; Q.dz += mz; }
+          }
+        }
         else { const o = signOv(m.sg); delete o.hide; syncSign(m.sg); const P = m.sg.mesh.position; o.dx = (o.dx || 0) + tx - P.x; o.dz = (o.dz || 0) + tz - P.z; syncSign(m.sg); }
         it.used = true; sel.push(m); continue;
       }
@@ -1140,14 +1189,14 @@ export function makeDev(o) {
     const s = S.sel; if (!s) return;
     pushUndo();
     if (s.kind === 'sign') { s.sg.ov = null; syncSign(s.sg); }
-    else if (s.kind === 'group') { Object.assign(TER.groups[s.g], { dx: 0, dz: 0, r: 0, s: 1, sx: 1, sz: 1, sa: 0, hide: false, odx: 0, odz: 0 }); for (const i of TER.groups[s.g].cols) { TER.colModel[i].ov = null; TER.colModel[i].del = false; } TER.applyGroups(); }
+    else if (s.kind === 'group') { Object.assign(TER.groups[s.g], TER.groups[s.g].par0 ? { parent: TER.groups[s.g].par0 } : {}, { dx: 0, dz: 0, r: 0, s: 1, sx: 1, sz: 1, sa: 0, hide: false, odx: 0, odz: 0 }); for (const i of TER.groups[s.g].cols) { TER.colModel[i].ov = null; TER.colModel[i].del = false; } TER.applyGroups(); }
     else if (s.kind === 'col') { s.m.ov = null; TER.applyColliders(); }
     markDirty('e'); dirtyOverlay(); renderPanel();
   }
   function levelUnderSel() {
     const s = S.sel; if (!s) return;
     let shapes = [];
-    if (s.kind === 'group') shapes = TER.groups[s.g].pad ? [TER.padRect(s.g)] : TER.groups[s.g].cols.map((i) => TER.liveCanon(TER.colModel[i]));
+    if (s.kind === 'group') shapes = TER.groupShapes(s.g);
     else if (s.kind === 'col') shapes = [TER.liveCanon(s.m)];
     else if (s.kind === 'added') shapes = [s.a.q];
     else if (s.kind === 'prop') shapes = [propShape(s.p)];
@@ -1237,8 +1286,8 @@ export function makeDev(o) {
     return { kind: 'box', cx: ux * ca + vx * cb, cz: uz2 * ca + vz * cb, w: a1 - a0, d: b1 - b0, rot: ang, h: q.h ?? 0.1 };
   }
   function groupBox(g) {
-    const Q = TER.groups[g], m = Q.pad ? null : TER.colModel[Q.cols[0]], b = Q.pad || m.ov || TER.canon(m.orig), base = b.kind === 'circle' ? 0 : b.rot || 0;
-    let q = Q.pad ? TER.padRect(g) : TER.liveCanon(m);
+    const Q = TER.groups[g], own = Q.pad || Q.box, m = own ? null : TER.colModel[Q.cols[0]], b = own || m.ov || TER.canon(m.orig), base = b.kind === 'circle' ? 0 : b.rot || 0;
+    let q = Q.pad ? TER.padRect(g) : Q.box ? TER.boxRect(g) : TER.liveCanon(m);
     if (q.kind === 'poly' || (q.kind === 'box' && Math.abs(Math.sin(q.rot - base - Q.r)) > 1e-3 && Math.abs(Math.cos(q.rot - base - Q.r)) > 1e-3)) q = boxAround(q, base + Q.r);
     return { q, base };
   }
@@ -1346,13 +1395,14 @@ export function makeDev(o) {
       }, { noH: true });
     } else if (sel.kind === 'group') {
       const Q = TER.groups[sel.g], s0 = Q.s || 1, r0 = Q.r, { q: hq, base } = groupBox(sel.g);
-      if (Q.parent) handles = [];   // a painted mark on a lot: drag to nudge it, recolour or remove it (it turns and sizes with its lot)
-      else if (hq.kind === 'circle') handles = shapeHandles(hq, (nq, i) => { if (i.f) Q.s = Math.max(0.2, Math.min(5, s0 * i.f)); TER.applyGroups(); dirtyOverlay(); }, { uniform: true });
+      if (Q.parent && Q.line) handles = [];   // a painted mark on a lot: drag to nudge it, recolour or remove it (it turns and sizes with its lot)
+      else if (hq.kind === 'circle') handles = shapeHandles(hq, (nq, i) => { TER.ownGroup(Q); if (i.f) Q.s = Math.max(0.2, Math.min(5, s0 * i.f)); TER.applyGroups(); dirtyOverlay(); }, { uniform: true });
       else {
         // side handles stretch the building / pad from that side only, the other side stays put
         if (!stretchedG(Q)) Q.sa = base;
-        const sx0 = Q.sx || 1, sz0 = Q.sz || 1, al = Math.abs(Math.cos(hq.rot - Q.r - (Q.sa || 0))) > 0.7;
+        const sa0 = Q.sa || 0, sx0 = Q.sx || 1, sz0 = Q.sz || 1, al = Math.abs(Math.cos(hq.rot - Q.r - (Q.sa || 0))) > 0.7;
         handles = shapeHandles(hq, (nq, i) => {
+          TER.ownGroup(Q); Q.sa = sa0;
           if (i.da !== undefined) Q.r = r0 + i.da;
           else {
             const fw = nq.w / hq.w, fd = nq.d / hq.d;
@@ -1475,7 +1525,7 @@ export function makeDev(o) {
     if (S.tab === 'ground' && S.tool === 'wdraw' && pt) { (S.drawPts ||= []).push([pt.x, pt.z]); renderPanel(); drag = { mode: 'none' }; return; }
     if (((S.tab === 'objects' || S.tab === 'colliders') && S.tool === 'select' || S.tab === 'ground' && S.tool === 'water') && pt) {
       // press on what is already picked = keep it (to drag it); a click on it without dragging steps to the next thing under it
-      const sg = signsOn() && signPick(e.clientX, e.clientY), list = sg ? [sg, ...pickAll(pt, pickMode())] : pickAll(pt, pickMode());
+      const list = clickList(pt, e.clientX, e.clientY);
       const cur = S.sel && S.sel.kind !== 'multi' ? list.findIndex((it) => sameSel(it, S.sel)) : -1, hit = cur >= 0 ? list[cur] : list[0] || null;
       if (!(hit && S.sel && sameSel(hit, S.sel))) { S.sel = hit; S.vtx = -1; renderPanel(); dirtyOverlay(); }
       if (hit) { pushUndo(); drag = { mode: 'move', last: pt, moved: false, undo: true, cycle: cur >= 0 && list.length > 1 ? list[(cur + 1) % list.length] : null }; return; }
@@ -1498,7 +1548,8 @@ export function makeDev(o) {
     }
     if (S.tab === 'objects' && S.tool === 'place' && pt) {
       pushUndo();
-      const p = placeProp({ id: nid(), type: S.prop, x: pt.x, z: pt.z, r: S.prop.startsWith('bp:') ? cam.yaw : cam.yaw + Math.PI, s: 1, ...(PROPS[S.prop] && PROPS[S.prop].text ? { t: PROPS[S.prop].text } : {}) });
+      const pre = PAD_PRESETS[S.prop];   // a ready-made pad lies square to the map, like the lots do
+      const p = placeProp({ id: nid(), type: pre ? 'patch' : S.prop, x: pt.x, z: pt.z, r: pre ? 0 : S.prop.startsWith('bp:') ? cam.yaw : cam.yaw + Math.PI, s: 1, ...(pre ? { k: pre.k, c: pre.c, w: pre.w, d: pre.d } : {}), ...(PROPS[S.prop] && PROPS[S.prop].text ? { t: PROPS[S.prop].text } : {}) });
       snapProp(p, pt.x, pt.z);
       TER.applyColliders(); S.sel = { kind: 'prop', p }; markDirty('e'); dirtyOverlay(); renderPanel();
       drag = { mode: 'move', last: pt, moved: false, raw: { x: pt.x, z: pt.z } }; return;
@@ -1586,7 +1637,7 @@ export function makeDev(o) {
       for (const p of props) out.push([{ kind: 'prop', p }, p.x, p.z]);
       initSigns(); for (const sg of SIGNS) out.push([{ kind: 'sign', sg }, sg.mesh.position.x, sg.mesh.position.z]);
     }
-    if (objs) for (let g = 1; g < TER.groups.length; g++) { const Q = TER.groups[g]; if (!Q.hide) out.push([{ kind: 'group', g }, Q.anchor.x + Q.dx, Q.anchor.z + Q.dz]); }
+    if (objs) for (let g = 1; g < TER.groups.length; g++) { const Q = TER.groups[g]; if (!TER.groupOff(Q)) out.push([{ kind: 'group', g }, Q.anchor.x + Q.dx, Q.anchor.z + Q.dz]); }
     if (cols || (objs && S.both)) {   // with Objects + colliders on in Objects, a building's own colliders stay with the building
       for (const a of TER.extraCols) if (!a.prop) out.push([{ kind: 'added', a }, a.q.cx, a.q.cz]);
       for (const m of TER.colModel) if (!m.del && (cols || !m.grp)) { const q = TER.liveCanon(m); out.push([{ kind: 'col', m }, q.cx, q.cz]); }
@@ -1602,7 +1653,7 @@ export function makeDev(o) {
   function finishBox(d) {
     let items = d.add ? selItems() : [];
     if (Math.abs(d.x - d.x0) + Math.abs(d.y - d.y0) < 6) {   // a click: pick or drop the thing under it
-      const pt = groundPoint(d.x0, d.y0), hit = pt && (S.tab === 'lights' ? (() => { let b = null, bd = 3; for (const [it, x, z] of boxCandidates()) { const dd = Math.hypot(x - pt.x, z - pt.z); if (dd < bd) { bd = dd; b = it; } } return b; })() : (signsOn() && signPick(d.x0, d.y0)) || pickAll(pt, pickMode())[0]);
+      const pt = groundPoint(d.x0, d.y0), hit = pt && (S.tab === 'lights' ? (() => { let b = null, bd = 3; for (const [it, x, z] of boxCandidates()) { const dd = Math.hypot(x - pt.x, z - pt.z); if (dd < bd) { bd = dd; b = it; } } return b; })() : clickList(pt, d.x0, d.y0)[0]);
       if (hit) { const i = items.findIndex((it) => sameSel(hit, it)); if (i >= 0) items.splice(i, 1); else items.push(hit); }
     } else {
       const r = canvas.getBoundingClientRect(), x0 = Math.min(d.x0, d.x), x1 = Math.max(d.x0, d.x), y0 = Math.min(d.y0, d.y), y1 = Math.max(d.y0, d.y);
@@ -1750,9 +1801,9 @@ export function makeDev(o) {
       const p = sel.p, ty = p.type, k = p.k || sd.k;
       if (ty === 'stalls' || ty === 'pline') h += `<div class="grid2"><span>line colour</span><input type="color" data-sfg value="${esc(p.fg || sd.fg)}"></div>${ty === 'stalls' ? `<div class="muted">${Math.max(1, Math.round((+p.w || sd.w) / 2.75))} stalls. Stretch it from a red side handle to add or take away stalls.</div>` : ''}`;
       else if (ty !== 'wallsign') {
-        const opts = ty === 'patch' ? [...new Set([...MATS, 'ms_walk', 'rd_lot', 'ms_trim', 'crosswalk', 'puddle'])].filter((m) => WM[m]).map((m) => [m, m]).concat(gen ? gen.texKeys().map((m) => [m, 'Claude: ' + m]) : [])
+        const opts = ty === 'patch' ? [...new Set([...MATS, 'ms_walk', 'rd_lot', 'ms_trim', 'crosswalk', 'puddle'])].filter((m) => WM[m]).map((m) => [m, { asphalt: 'asphalt (Main Street alleys, most lots)', rd_lot: "rd_lot (Rosie's lot asphalt)", ms_walk: 'ms_walk (Main Street paving)' }[m] || m]).concat(gen ? gen.texKeys().map((m) => [m, 'Claude: ' + m]) : [])
           : Object.entries(DECALS).concat(['graffiti', 'posterCat', 'posterHoa'].filter((m) => WM[m]).map((m) => [m, m])).concat(gen ? gen.sprites().map(([id, n]) => ['sp:' + id, 'Claude sprite: ' + n]).concat(gen.texKeys().map((m) => [m, 'Claude texture: ' + m])) : []);
-        h += `<label>${ty === 'patch' ? 'Texture' : 'Picture'} <select data-sk>${opts.map(([v, l]) => `<option value="${esc(v)}" ${v === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`;
+        h += `<label>${ty === 'patch' ? 'Texture' : 'Picture'} <select data-sk>${opts.map(([v, l]) => `<option value="${esc(v)}" ${v === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>${ty === 'patch' ? `<div class="grid2"><span>tint</span><input type="color" data-stc value="${esc(p.c || '#ffffff')}"></div>` : ''}`;
       } else h += `<div class="grid2"><span>background</span><input type="color" data-sbg value="${esc(p.bg || sd.bg)}"><span>letters</span><input type="color" data-sfg value="${esc(p.fg || sd.fg)}"></div>`;
       const flatT = ty === 'patch' || ty === 'sidewalk' || ty === 'stalls' || ty === 'pline' || (ty === 'decal' && !p.wall);
       const lineT = ty === 'stalls' || ty === 'pline';
@@ -1842,7 +1893,7 @@ export function makeDev(o) {
       return `<div class="row"><button data-t="select" class="${S.tool === 'select' ? 'on' : ''}">Select / move</button><button data-a="boxsel" class="${S.boxMode ? 'on' : ''}">Box select</button><button data-t="place" class="${S.tool === 'place' ? 'on' : ''}">Place</button><button data-a="both" class="${S.both ? 'on' : ''}" title="Pick objects and colliders together">Objects + colliders</button></div>
       ${snapHTML()}
       ${clip ? `<div class="row"><button data-a="paste">Paste ${esc(clipLabel())} here</button></div>` : ''}
-      ${S.tool === 'place' ? `${CATS.map((c) => `<h4>${c}</h4><div class="row">${Object.entries(PROPS).filter(([, d]) => d.cat === c).map(([k, d]) => `<button data-pr="${k}" class="${S.prop === k ? 'on' : ''}">${d.label}</button>`).join('')}</div>`).join('')}
+      ${S.tool === 'place' ? `${CATS.map((c) => `<h4>${c}</h4><div class="row">${Object.entries(PROPS).filter(([, d]) => d.cat === c).map(([k, d]) => `<button data-pr="${k}" class="${S.prop === k ? 'on' : ''}">${d.label}</button>`).join('')}${c === 'Surfaces' ? Object.entries(PAD_PRESETS).map(([k, d]) => `<button data-pr="${k}" class="${S.prop === k ? 'on' : ''}">${d.label}</button>`).join('') : ''}</div>`).join('')}
         ${gen && gen.sprites().length ? `<h4>Your sprites</h4><div class="row">${gen.sprites().map(([id, n]) => `<button data-pr="sp:${id}" class="${S.prop === 'sp:' + id ? 'on' : ''}">${esc(n)}</button>`).join('')}</div>` : ''}
         <h4>Your builds</h4>${builds.length ? `<div class="row">${builds.map(([id, b]) => `<button data-pr="bp:${id}" class="${S.prop === 'bp:' + id ? 'on' : ''}">${esc(b.name)}</button>`).join('')}</div>` : '<div class="muted">None yet. Make one in the Build tab.</div>'}
         <div class="muted">Tap the ground to place it.</div>` : '<div class="muted">Tap a building, tree, prop or sign. Drag it to move it, pull a side handle to stretch or crop it from that side, or turn it. Surfaces (Place) has ground textures, decals and sign boards.</div>'}
@@ -1992,9 +2043,10 @@ export function makeDev(o) {
       syncSign(sg); markDirty('e'); dirtyOverlay(); renderPanel(); return;
     }
     if (d.mlc !== undefined && S.sel) { recolourLines(t.value); return; }
-    if (S.sel && S.sel.kind === 'prop' && (d.sk !== undefined || d.sbg !== undefined || d.sfg !== undefined || d.swall !== undefined || ['sw', 'sd', 'sy'].includes(d.f))) {
+    if (S.sel && S.sel.kind === 'prop' && (d.sk !== undefined || d.sbg !== undefined || d.sfg !== undefined || d.stc !== undefined || d.swall !== undefined || ['sw', 'sd', 'sy'].includes(d.f))) {
       pushUndo(); const p = S.sel.p, v = parseFloat(t.value);
       if (d.sk !== undefined) p.k = t.value;
+      if (d.stc !== undefined) p.c = t.value;
       if (d.sbg !== undefined) p.bg = t.value; if (d.sfg !== undefined) p.fg = t.value;
       if (d.swall !== undefined) { p.wall = t.checked ? 1 : 0; if (!p.wall) delete p.y; }
       if (d.f === 'sw' && isFinite(v)) p.w = Math.max(0.1, Math.min(80, v));
@@ -2023,7 +2075,7 @@ export function makeDev(o) {
       const s = S.sel; if (!s) return;
       pushUndo();
       if (s.kind === 'group') {
-        const Q = TER.groups[s.g]; if (k === 'gs') Q.s = Math.max(0.2, Math.min(5, v)); if (k === 'gr') Q.r = v * Math.PI / 180;
+        const Q = TER.ownGroup(TER.groups[s.g]); if (k === 'gs') Q.s = Math.max(0.2, Math.min(5, v)); if (k === 'gr') Q.r = v * Math.PI / 180;
         if ((k === 'gw' || k === 'gd') && v > 0.1) {   // new width / depth in metres, kept on its middle
           const { q, base } = groupBox(s.g); if (q.kind === 'box') {
             if (!stretchedG(Q)) Q.sa = base;
@@ -2121,7 +2173,8 @@ export function makeDev(o) {
   else if (BAKED && BAKED.edits && BAKED.edits.gen) gen = makeGen({ bps, nid, toast, esc, mats: () => [], changed() {}, dirty() {}, onObject() {}, placeSprite() {}, noSample: true });
   renderPanel();
   startLoad().catch((err) => setStatus('Could not load saved world: ' + (err && err.message)));
-  window.__devcam = cam; window.__dev = { pickAll, groupBox, propShape, recolourLines, renderPanel, signs: SIGNS, signPick, syncSign, finishBox, selItems, rotSel, moveSel, deleteSel, S, view, props, bps, pick, groundPoint, TER, GR, RD, NODES, EDGES, setTab, newBp, addPart, camera, lights, addLight, lightsDoc, setClock, placeProp, copySel, pasteAt, duplicateSel, snapProp, nudge, roadClick, snapRoadPt, bulldoze, upgradeRoad, finishRoad, saveWorld, serializeEdits, applyEdits, get gen() { return gen; }, get handles() { return handles; } };
+  window.__devcam = cam; window.__dev = { clickList,
+    pickAll, groupBox, propShape, recolourLines, renderPanel, signs: SIGNS, signPick, syncSign, finishBox, selItems, rotSel, moveSel, deleteSel, S, view, props, bps, pick, groundPoint, TER, GR, RD, NODES, EDGES, setTab, newBp, addPart, camera, lights, addLight, lightsDoc, setClock, placeProp, copySel, pasteAt, duplicateSel, snapProp, nudge, roadClick, snapRoadPt, bulldoze, upgradeRoad, finishRoad, saveWorld, serializeEdits, applyEdits, get gen() { return gen; }, get handles() { return handles; } };
   return {
     camera: editorCamera,
     frame,

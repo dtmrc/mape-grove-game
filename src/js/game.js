@@ -1764,7 +1764,7 @@ fx.update(0, nightK, 0);
 requestAnimationFrame(frame);
 // engine: terrain-aware sprites + dev tools / world editor
 sky.mesh.userData.noLift = true; TER.track(haloGroup.children); TER.link(flameSprites); TER.drapeMesh(pools);
-const dev = makeDev({ scene, camera, canvas, renderer, G, P, cars, peds, pickups, WM, lights, haloSprites: haloGroup.children, pools, toast, marks: () => [...Object.values(giverMarks), saveMark, checkMark], setClock: (h) => { G.clock = h; updateSky(0); fx.update(0, nightK, G.time); } });
+const dev = makeDev({ redrawShadows: () => sunShadow.force(), scene, camera, canvas, renderer, G, P, cars, peds, pickups, WM, lights, haloSprites: haloGroup.children, pools, toast, marks: () => [...Object.values(giverMarks), saveMark, checkMark], setClock: (h) => { G.clock = h; updateSky(0); fx.update(0, nightK, G.time); } });
 // interiors: enterable buildings (src/js/interiors.js)
 const INT = makeInteriors({ scene, camera, camPos, G, P, cat, pool, hemi, sun, moon, post, WM, T, places, NPC, giverMarks, nearNpc, mission: () => mission, collide, exitCar, toast, save, Sfx, isTouch, mm, mg, getDev: () => dev, setCam: (y, p) => { camYaw = y; if (p !== undefined) camPitch = p; camIdle = 0; } });
 intOn('enter', (id, group) => { PW.warm(group); hitchNote('room'); }); // prewarm: a room's textures, shaders and buffers go up in one frame behind the door fade

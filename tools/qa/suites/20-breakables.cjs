@@ -29,6 +29,7 @@ module.exports = {
       await QA.tp(sx + ',' + sz, { settle: 2 });
       const car = await QA.spawnCar('sedan', { enter: true, dist: 0 });
       const c = G.P.car; c.x = sx; c.z = sz; c.yaw = Math.atan2(nx, nz); c.vx = nx * v; c.vz = nz * v; c.hp = 100;
+      for (const q of [...G.cars]) if (q !== c && Math.hypot(q.x - px, q.z - pz) < 40) G.removeCar(q);   // no traffic in the way: where it is depends on the random sequence
       const before = T.groups[g0].broken;
       let n = 0; for (; n < 80 && !T.groups[g0].broken; n++) { c.vx = nx * v; c.vz = nz * v; QA.step(1, { render: false }); }
       const e = B.live[B.live.length - 1];

@@ -194,7 +194,7 @@ export function waterPolys() {
   const out = [];
   for (const m of TER.colModel) {
     if (m.del || !m.orig.water) continue;
-    const G = TER.groups[m.grp]; if (G && G.hide) continue;
+    const G = TER.groups[m.grp]; if (TER.groupOff(G)) continue;
     const q = TER.liveCanon(m); if (q.kind === 'poly') out.push({ q, src: m });
   }
   for (const a of TER.extraCols) if (a.q.water && a.q.kind === 'poly') out.push({ q: a.q, src: a });

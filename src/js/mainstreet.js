@@ -361,7 +361,7 @@ function postLamp(K, x, z) {
   K.addS(new THREE.CylinderGeometry(0.13, 0.08, 0.18, 8), 'metal', 0x1e1e22, x, 3.68, z);
   K.addS(new THREE.SphereGeometry(0.25, 10, 8), 'lamp', 0xffffff, x, 3.98, z);
   K.addS(new THREE.ConeGeometry(0.12, 0.16, 8), 'metal', 0x1e1e22, x, 4.3, z);
-  K.colliders.push({ cx: x, cz: z, r: 0.14, h: 4 });
+  K.colliders.push({ cx: x, cz: z, r: 0.14, h: 4, nm: 'street lamp' });
   K.lights.push({ x, y: 3.9, z, c: 0xffd8a8, i: 0.7 });
   K.halos.push({ x, y: 3.98, z, s: 1.4, c: 0xffd090 });
 }
@@ -369,7 +369,7 @@ function postLamp(K, x, z) {
 function planter(K, x, z) {
   K.addS(bx(0.9, 0.5, 0.9, 1, 1), 'ms_pbrick', 0xc8a080, x, 0.25, z);
   K.addS(new THREE.IcosahedronGeometry(0.45, 0).scale(1, 0.8, 1), 'leaves', 0x6a9a4a, x, 0.85, z);
-  K.colliders.push({ cx: x, cz: z, r: 0.5, h: 0.6, top: 0.5 });
+  K.colliders.push({ cx: x, cz: z, r: 0.5, h: 0.6, top: 0.5, nm: 'planter' });
 }
 /** Commercial dumpster (steel bin, sloped lids) at world x, z facing ry. */
 function dumpster(K, x, z, ry, col = 0x2a5a3a) {
@@ -378,14 +378,14 @@ function dumpster(K, x, z, ry, col = 0x2a5a3a) {
   F.geo(new THREE.BoxGeometry(1.92, 0.06, 1.25).rotateX(0.12), 'plain', 0x1e1e1e, 0, 1.25, 0.02);
   F.box(0, 0.08, 0, 1.7, 0.16, 1.0, 'metal', 0x3a3a3a);
   for (const s of [-1, 1]) F.box(s * 1.0, 0.75, 0, 0.08, 0.12, 0.9, 'metal', 0x3a3a3a);
-  F.col(0, 0, 2.0, 1.3, 1.3);
+  F.col(0, 0, 2.0, 1.3, 1.3, 0, { nm: 'dumpster' });
 }
 /** Stack of wooden pallets / crates against a back wall. */
 function crates(K, x, z, ry) {
   const F = K.frame(x, z, ry);
   for (let k = 0; k < 4; k++) F.box(0, 0.07 + k * 0.15, 0, 1.2, 0.12, 1.0, 'wood', 0xb89a70);
   F.box(1.2, 0.35, 0.1, 0.7, 0.7, 0.7, 'wood', 0xc8a878);
-  F.col(0.4, 0, 2.2, 1.1, 0.8);
+  F.col(0.4, 0, 2.2, 1.1, 0.8, 0, { nm: 'crates' });
 }
 /** Asphalt service alley between world x0..x1 at z0..z1. */
 function alley(K, x0, x1, z0, z1) {

@@ -43,7 +43,9 @@ module.exports = async ({ S, check, shot }) => {
   await shot('hoa-hearing', { hud: true });
   const g = await S.js(async () => {
     const QA = window.QA, H = window.__HOA, G = window.__G; let n = 0;
+    const rnd = Math.random; let s = 7; Math.random = () => ((s = (s * 16807) % 2147483647) / 2147483647);   // the same hearing every run, whatever drew random numbers before it
     while (H.S.battle && n++ < 200) { const B = H.S.battle; const k = B.mode !== 'menu' ? undefined : (B.left.length && !B.review ? 0 : B.n < 34 && B.groom > 0 ? 3 : 2); H.move(k); await QA.frames(1); }
+    Math.random = rnd;
     for (let i = 0; i < 20 && G.G.dialog; i++) await QA.key('e');
     await QA.frames(3); return { n, ...H.state(), cash: G.G.cash };
   });
