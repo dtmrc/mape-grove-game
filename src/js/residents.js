@@ -49,7 +49,7 @@ const CAST = [
       [10.5, 'in', 'postOffice', { what: 'mailing my grandson his birthday card' }], [12, 'in', 'home', { what: 'Lunch and my program' }], [15, 'in', 'home', { what: 'Pastor Jim is visiting' }],
       [17.5, 'in', 'home', { what: 'Supper' }], [19, 'out', 'home', { act: 'stand', what: 'enjoying the evening on my step' }], [21, 'in', 'home', { what: 'Bed. Old bones.', sleep: true }]] },
   { id: 'jim', name: 'Pastor Jim Whitaker', age: 58, job: 'pastor (lives in the rectory behind the church)', home: 'church', speed: 1.6, look: { shirt: 0x1c1c22, pants: 0x1c1c22, longSleeve: true, hair: 0x7a7a7a, glasses: true },
-    bits: ['Sermon this week is about patience. Gary inspired it.', 'Lord, give me strength. And a parking space.', 'Doris makes the best lemon bars in the county.'],
+    bits: ['Sermon this week is about patience. Gary inspired it.', 'Forty minutes of patience. Then the parking lot.', 'Doris makes the best lemon bars in the county.'],
     sched: [[6, 'in', 'home', { what: 'Morning prayers' }], [7.5, 'in', 'home', { what: 'writing Sunday\'s sermon' }], [12, 'in', 'diner', { what: 'the meatloaf special' }],
       [13, 'in', 'church', { what: 'choir practice' }], [14.7, 'in', { door: 11 }, { what: 'visiting Doris', visit: 'doris' }], [16, 'in', 'church', { what: 'counselling hours' }],
       [18, 'in', 'home', { what: 'Supper' }], [20, 'loop', ['church', 'green', 'donut', 'church'], { what: 'my evening walk' }], [21.5, 'in', 'home', { what: 'Good night', sleep: true }]] },

@@ -279,7 +279,7 @@ const CHURCH = {
     { id: 'dolores', name: 'Dolores', x: -1.35, z: -1.35, yaw: Math.PI, pose: 'kneel', col: { x: -1.35, z: -1.15, w: 0.5, d: 0.75 },
       look: { skin: 0xf1c9a5, hair: 0xe8e8e8, shirt: 0x6a4a8a, pants: 0x4a3a5a, cardigan: 0x9a7ab0, glasses: true, wrinkles: true, bun: true, shoe: 0x2a2018, longSleeve: true },
       ambientStyle: 'pray',
-      ambient: ['...and bless Gary. Lord knows he needs it.', "...and let my tomatoes beat Linda's at the fair. Humbly.", '...and watch over that little cat in the RV.', '...amen. And amen again, for good measure.', '...and forgive Walt for what he said about the water tower.'],
+      ambient: ['...and bless Gary. He needs it most.', "...and let my tomatoes beat Linda's at the fair. Humbly.", '...and watch over that little cat in the RV.', '...amen. And amen again, for good measure.', '...and forgive Walt for what he said about the water tower.'],
       heat: ['Sirens again. Sit with me a while, kitty. Nobody arrests a cat in church.'] },
     { id: 'walt', name: 'Walt', x: 1.4, z: 0.0, yaw: Math.PI, pose: 'kneel', col: { x: 1.4, z: 0.2, w: 0.55, d: 0.75 },
       look: { skin: 0xd9a47a, hair: 0x9a9a9a, shirt: 0x5a7a9a, pants: 0x3a4a6a, cap: null, wrinkles: true, shoe: 0x5a3a22, longSleeve: true },
@@ -291,7 +291,7 @@ const CHURCH = {
       ambientStyle: 'pray', ambient: ['...and please, Lord, let him sit still for ten minutes.', '...patience. Just a little more patience. Amen.'] },
     { id: 'tyler', name: 'Tyler', x: -1.95, z: 4.05, yaw: Math.PI, pose: 'kneel', scale: 0.62, fidget: true,
       look: { skin: 0xa86f48, hair: 0x2b1d0e, shirt: 0xe0a020, pants: 0x3a5a9a, shoe: 0xe8e8e8, smile: true },
-      ambient: ['Mom. How much longer?', '...and a dirt bike. Amen.', 'Is God a cat? He could be a cat.', '(humming loudly)'] },
+      ambient: ['Mom. How much longer?', '...and a dirt bike. Amen.', 'Are there cats in the Bible? There should be.', '(humming loudly)'] },
     { id: 'marcus', name: 'Marcus', x: 0.4, z: -3.0, yaw: Math.PI, pose: 'kneel', col: { x: 0.4, z: -2.8, w: 0.5, d: 0.75 },
       look: { skin: 0x7a4b2e, hair: 0x111111, shirt: 0x4a4a52, pants: 0x2a3a5a, shoe: 0xe8e8e8, longSleeve: true },
       ambientStyle: 'pray',
@@ -490,7 +490,7 @@ const DINER = {
       ambient: ['I AM using a napkin.', 'Fifty-one years and she still steals my fries.', 'These eggs are perfect. Don\'t tell Rosie.'] },
     { id: 'kayla', name: 'Kayla', x: 5.5, z: 1.7, yaw: Math.PI, pose: 'sit', seat: 0.5, act: 'phone',
       look: { skin: 0xc68e64, hair: 0x7a3b13, shirt: 0x9a5ac0, pants: 0x2a2a3a, shoe: 0xe8e8e8, smile: true },
-      ambient: ['omg a cat in a VEST', 'No, Marcus, I am NOT calling you back.', 'posting this. "cat at rosies lol"', 'this milkshake is literally a ten'],
+      ambient: ['a cat. in a VEST', 'No, Marcus, I am NOT calling you back.', 'posting this. "cat at rosies lol"', 'this milkshake is literally a ten'],
       props: (n, fig) => {
         const ph = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.13, 0.012), new THREE.MeshBasicMaterial({ color: 0x9ad0ff }));
         const g = handProp(fig, ph, -0.62, 0.05); g.visible = true; g.rotation.x = 0.9;
@@ -512,7 +512,7 @@ const DINER = {
   convos: [
     [['gladys', 'Ray. RAY. Use a napkin.'], ['ray', 'I AM using a napkin.'], ['gladys', 'That is your sleeve, Ray.']],
     [['hank', 'Darlene, one more slice.'], ['darlene', 'That\'s five, Hank.'], ['hank', 'I\'m a growing boy.']],
-    [['kayla', 'omg the cat is HERE'], ['gus', 'Cat\'s been coming in here longer than you, young lady.']],
+    [['kayla', 'the cat is HERE'], ['gus', 'Cat\'s been coming in here longer than you, young lady.']],
     [['rosie', 'ORDER UP!'], ['darlene', 'I hear you, Rosie! The whole county hears you!']],
     [['jim', 'Gus, are you coming Sunday?'], ['gus', 'Depends. You still preaching long?'], ['jim', '...Yes.'], ['gus', 'Then no.']],
     [['ray', 'This song again.'], ['gladys', 'It\'s our song, Ray.'], ['ray', '...I know. I love this song.']],
@@ -530,7 +530,7 @@ const DINER = {
   },
   onEnter: (R) => {
     runScript(R, [['darlene', pick(['Sit anywhere, hon! Booth\'s free on the left.', 'Evening, sugar! Grab the booth, I\'ll be right with you.', 'Well look who it is. Booth on the left is yours.'])]]);
-    if (Math.random() < 0.5) R.script.push(['kayla', 'omg a cat']);
+    if (Math.random() < 0.5) R.script.push(['kayla', 'wait. a cat']);
   },
   onInteract: (R, spot) => {
     if (spot === 'booth') { callWaitress(R); return true; }          // sitting down at the booth = Darlene comes to take the order
@@ -732,7 +732,7 @@ function talkCouple(R) {
 function talkKayla(R) {
   faceCat(R.npcs.kayla, 8);
   say(pick([
-    [['Kayla', 'omg can I take a pic?'], ['Kayla', '...you\'re not even looking at the camera. iconic.']],
+    [['Kayla', 'wait can I take a pic?'], ['Kayla', '...you\'re not even looking at the camera. iconic.']],
     [['Kayla', 'my ex is at church right now like that fixes anything. MARCUS.'], ['Kayla', 'anyway. cute vest.']],
     [['Kayla', 'I work the Quik Stop register. if you steal a slurpee I literally do not care.']],
   ]));

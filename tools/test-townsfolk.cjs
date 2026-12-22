@@ -33,7 +33,7 @@ const path = require('path');
   check('kneelers kneel', ch && ch.npcs.filter((n) => n.pose === 'kneel').length === 5);
   check('talk hotspots added', ch && ['parish-dolores', 'parish-walt', 'parish-family', 'parish-marcus'].every((s) => ch.spots.includes(s)), JSON.stringify(ch && ch.spots));
   await at(0, 6.4, Math.PI); await cam(0, 0.32); await step(4);
-  await ev(() => { window.__TOWN.say('church', 'tyler', 'Mom. MOM. There\'s a cat.'); window.__TOWN.say('church', 'dolores', '...and bless Gary. Lord knows he needs it.'); });
+  await ev(() => { window.__TOWN.say('church', 'tyler', 'Mom. MOM. There\'s a cat.'); window.__TOWN.say('church', 'dolores', '...and bless Gary. He needs it most.'); });
   await step(3); await shot('town-church.png');
   // Dolores: blessing (hp < 100, once a day)
   await at(-0.62, -1.0); await step(1);
